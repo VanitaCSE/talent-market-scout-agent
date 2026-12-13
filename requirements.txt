@@ -1,0 +1,21 @@
+# Data validation, configuration & HTTP client
+pydantic>=2.7.0,<3.0.0
+pydantic-settings>=2.2.0,<3.0.0
+python-dotenv>=1.0.1
+httpx>=0.27.0,<1.0.0
+
+# Testing
+pytest>=8.0.0
+
+# LangGraph & LangChain tool-calling stack
+langgraph>=0.6.0,<1.0.0
+langgraph-checkpoint-postgres>=2.0.0,<3.0.1
+psycopg[binary]>=3.1.0,<4.0.0
+psycopg-pool>=3.2.0,<4.0.0
+langchain-core>=1.4.7,<2.0.0
+langchain-google-genai>=4.2.0,<4.3.0
+langchain-openai>=1.1.0,<1.5.0
+
+# Web interface & ASGI server (Render production runtime)
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.32.0,<1.0.0

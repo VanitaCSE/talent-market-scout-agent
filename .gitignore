@@ -1,0 +1,31 @@
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Confidential assessment files (NEVER commit)
+*.pdf
+
+# Python caches & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Generated runtime outputs
+outputs/
+*.log
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

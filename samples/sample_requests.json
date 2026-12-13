@@ -1,0 +1,90 @@
+{
+  "samples": [
+    {
+      "id": "clear_data_analyst",
+      "description": "Scenario 1: Clear hiring request for Data Analyst in Bengaluru, India.",
+      "expected_flow": "Skip clarification interrupt and proceed directly through Search -> Quality -> Analytics -> Brief.",
+      "expects_clarification": false,
+      "request": {
+        "job_role": "Data Analyst",
+        "location": "Bengaluru, India",
+        "country": "in",
+        "seniority": null,
+        "work_mode": "hybrid",
+        "currency": "INR",
+        "days_back": 30,
+        "notes": "Focus on SQL, Python, and dashboarding."
+      }
+    },
+    {
+      "id": "ambiguous_engineer_texas",
+      "description": "Scenario 2: Ambiguous hiring request ('Engineer' in 'Texas') requiring clarification while preserving location.",
+      "expected_flow": "Pause via LangGraph interrupt(), collect clarification answer, resume SAME thread_id preserving Texas, then complete Analytics -> Brief.",
+      "expects_clarification": true,
+      "expected_preserved_location": "Texas",
+      "default_clarification_answers": {
+        "job_role": "Backend Software Engineer",
+        "preferences": "senior, hybrid"
+      },
+      "request": {
+        "job_role": "Engineer",
+        "location": "Texas",
+        "country": "us",
+        "seniority": null,
+        "work_mode": null,
+        "currency": "USD",
+        "days_back": 30
+      }
+    },
+    {
+      "id": "clear_backend_engineer",
+      "description": "Clear hiring request with role, location, seniority, work mode, and currency specified.",
+      "expected_flow": "Skip clarification interrupt and proceed directly to search planning.",
+      "expects_clarification": false,
+      "request": {
+        "job_role": "Senior Python Backend Engineer",
+        "location": "Austin, TX, USA",
+        "country": "us",
+        "seniority": "Senior",
+        "work_mode": "hybrid",
+        "currency": "USD",
+        "notes": "Focus on FastAPI, PostgreSQL, and distributed systems."
+      }
+    },
+    {
+      "id": "ambiguous_data_hire",
+      "description": "Ambiguous request missing location, work mode, and role specificity.",
+      "expected_flow": "Pause via LangGraph interrupt() with 1-3 targeted clarification questions and resume on same thread_id.",
+      "expects_clarification": true,
+      "expected_preserved_location": "Hyderabad",
+      "default_clarification_answers": {
+        "job_role": "Data Engineer",
+        "location": "Hyderabad, India",
+        "preferences": "mid, hybrid"
+      },
+      "request": {
+        "job_role": "Data person",
+        "location": "",
+        "seniority": null,
+        "work_mode": null,
+        "currency": "USD",
+        "notes": "Need someone soon for our analytics team."
+      }
+    },
+    {
+      "id": "sparse_niche_role",
+      "description": "Highly specific role and small geography likely to return few initial postings.",
+      "expected_flow": "Trigger bounded search broadening (at most 2 retries) and produce caveats if still sparse.",
+      "expects_clarification": false,
+      "request": {
+        "job_role": "Principal Rust Compiler Engineer",
+        "location": "Boise, ID, USA",
+        "country": "us",
+        "seniority": "Principal",
+        "work_mode": "onsite",
+        "currency": "USD",
+        "notes": "LLVM backend optimization experience."
+      }
+    }
+  ]
+}

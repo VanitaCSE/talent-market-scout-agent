@@ -1,0 +1,628 @@
+{
+  "metadata": {
+    "report_version": "1.0.0",
+    "generated_at": "2026-12-13T11:06:01.690951Z",
+    "requested_role": "Backend Software Engineer",
+    "requested_location": "Texas",
+    "work_mode": "hybrid",
+    "data_source": "mock_offline_provider",
+    "is_synthetic_data": true,
+    "total_retrieved_postings": 12,
+    "unique_eligible_postings": 12,
+    "analytics_reference_time": "2026-12-13T11:06:01.684538Z",
+    "narrative_mode": "deterministic_template",
+    "narrative_fallback_reason": null
+  },
+  "executive_summary": {
+    "summary": "Talent market brief [SYNTHETIC FIXTURES] for 'Backend Software Engineer' in 'Texas', work mode 'hybrid', drawing on 12 retrieved posting(s) from 'mock_offline_provider' (12 unique eligible). Disclosed USD/annual median salary is USD 132,500.00 (middle 50%: 117,500.00–147,500.00 across 9 posting(s)). Hiring outlook is Competitive (MODERATE confidence); top catalogued skills include Communication, Python, AWS, Docker.",
+    "request_overview": "Talent market brief [SYNTHETIC FIXTURES] for 'Backend Software Engineer' in 'Texas', work mode 'hybrid', drawing on 12 retrieved posting(s) from 'mock_offline_provider' (12 unique eligible).",
+    "target_role": "Backend Software Engineer",
+    "target_location": "Texas",
+    "work_mode": "hybrid",
+    "total_retrieved_postings": 12,
+    "unique_eligible_postings": 12,
+    "main_observations": [
+      "[SYNTHETIC FIXTURE DATA] Analyzed 12 unique quality-eligible posting(s) out of 12 retrieved for Backend Software Engineer (Texas).",
+      "Highest observed posting volume appeared in Texas (12 posting(s)).",
+      "Most frequently mentioned catalogued skills: Communication (75.0%), Python (75.0%), AWS (50.0%)."
+    ],
+    "important_limitations": [
+      "Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage.",
+      "Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.",
+      "2 demand-eligible posting(s) had missing/unknown employer names."
+    ]
+  },
+  "hiring_outlook": {
+    "rating": "Competitive",
+    "explanation": "Active multi-employer demand (12 eligible postings across 4 employers, 9 disclosing pay; candidate supply unmeasured) suggests balanced hiring competition.",
+    "evidence_basis": "eligible_for_demand=12, known_employers=4, within_30d=12, disclosed_salary=9"
+  },
+  "demand_insights": {
+    "status": "available",
+    "total_retrieved": 12,
+    "unique_eligible_count": 12,
+    "by_role": {
+      "senior Backend Software Engineer": 12
+    },
+    "by_location": {
+      "Texas": 12
+    },
+    "by_work_mode": {
+      "unspecified": 12
+    },
+    "by_employment_type": {
+      "full_time": 8,
+      "contract": 4
+    },
+    "by_role_and_location": [
+      {
+        "role": "senior Backend Software Engineer",
+        "location": "Texas",
+        "count": 12
+      }
+    ],
+    "interpretation": "Across 12 eligible posting(s), 'senior Backend Software Engineer' led observed role volume (12), 'Texas' led location volume (12), and 'unspecified' was the most frequent work-mode tag (12)."
+  },
+  "salary_insights": {
+    "status": "available",
+    "disclosed_count": 9,
+    "missing_or_ineligible_count": 3,
+    "missing_salary_pct": 25.0,
+    "predicted_excluded_count": 0,
+    "invalid_salary_excluded_count": 0,
+    "groups": [
+      {
+        "currency": "USD",
+        "period": "annual",
+        "posting_count": 9,
+        "min_salary": 95000.0,
+        "max_salary": 170000.0,
+        "mean_salary": 132500.0,
+        "median_salary": 132500.0,
+        "percentile_25": 117500.0,
+        "percentile_75": 147500.0,
+        "salary_range": 75000.0,
+        "outlier_note": "All valid employer-disclosed salaries retained without arbitrary outlier removal."
+      }
+    ],
+    "insufficiency_notice": null,
+    "missing_salary_warnings": [
+      "25.0% of demand-eligible postings (3/12) lacked valid employer-disclosed salary."
+    ],
+    "interpretation": "Based on 9 employer-disclosed USD/annual posting(s) (75.0% coverage), observed median midpoint is USD 132,500.00 (middle 50%: 117,500.00–147,500.00); 25.0% lacked valid disclosed pay."
+  },
+  "skills_insights": {
+    "status": "available",
+    "eligible_posting_count": 12,
+    "most_requested_skills": [
+      {
+        "skill": "Communication",
+        "category": "Soft Skills",
+        "count": 9,
+        "percentage": 75.0
+      },
+      {
+        "skill": "Python",
+        "category": "Programming",
+        "count": 9,
+        "percentage": 75.0
+      },
+      {
+        "skill": "AWS",
+        "category": "Cloud & DevOps",
+        "count": 6,
+        "percentage": 50.0
+      },
+      {
+        "skill": "Docker",
+        "category": "Cloud & DevOps",
+        "count": 6,
+        "percentage": 50.0
+      },
+      {
+        "skill": "SQL",
+        "category": "Programming",
+        "count": 6,
+        "percentage": 50.0
+      },
+      {
+        "skill": "Data Analysis",
+        "category": "Data & AI",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "Excel",
+        "category": "BI & Visualization",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "FastAPI",
+        "category": "Web & Frameworks",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "Kubernetes",
+        "category": "Cloud & DevOps",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "PostgreSQL",
+        "category": "Databases",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "React",
+        "category": "Web & Frameworks",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "Tableau",
+        "category": "BI & Visualization",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "TypeScript",
+        "category": "Programming",
+        "count": 3,
+        "percentage": 25.0
+      }
+    ],
+    "technical_skills": [
+      {
+        "skill": "Python",
+        "category": "Programming",
+        "count": 9,
+        "percentage": 75.0
+      },
+      {
+        "skill": "AWS",
+        "category": "Cloud & DevOps",
+        "count": 6,
+        "percentage": 50.0
+      },
+      {
+        "skill": "Docker",
+        "category": "Cloud & DevOps",
+        "count": 6,
+        "percentage": 50.0
+      },
+      {
+        "skill": "SQL",
+        "category": "Programming",
+        "count": 6,
+        "percentage": 50.0
+      },
+      {
+        "skill": "Data Analysis",
+        "category": "Data & AI",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "Excel",
+        "category": "BI & Visualization",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "FastAPI",
+        "category": "Web & Frameworks",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "Kubernetes",
+        "category": "Cloud & DevOps",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "PostgreSQL",
+        "category": "Databases",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "React",
+        "category": "Web & Frameworks",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "Tableau",
+        "category": "BI & Visualization",
+        "count": 3,
+        "percentage": 25.0
+      },
+      {
+        "skill": "TypeScript",
+        "category": "Programming",
+        "count": 3,
+        "percentage": 25.0
+      }
+    ],
+    "non_technical_skills": [
+      {
+        "skill": "Communication",
+        "category": "Soft Skills",
+        "count": 9,
+        "percentage": 75.0
+      }
+    ],
+    "attention_skills": [
+      "Communication",
+      "Python",
+      "AWS",
+      "Docker",
+      "SQL"
+    ],
+    "limitations": [
+      "Rule-based dictionary extraction detects explicitly matched catalog terms and synonyms only.",
+      "Abbreviated descriptions or uncatalogued niche tools may undercount actual posting requirements.",
+      "Each skill is counted at most once per eligible posting regardless of repetition."
+    ],
+    "interpretation": "Identified 13 unique catalogued skill(s) across 12 posting(s); top mentions: Communication (9/12), Python (9/12), AWS (6/12), Docker (6/12), SQL (6/12)."
+  },
+  "employer_insights": {
+    "status": "available",
+    "unique_known_employers": 4,
+    "unknown_employer_postings": 2,
+    "top_employers": [
+      {
+        "employer": "Acme Analytics Labs",
+        "count": 3
+      },
+      {
+        "employer": "Northstar Systems",
+        "count": 3
+      },
+      {
+        "employer": "Summit Data Works",
+        "count": 2
+      },
+      {
+        "employer": "Vertex Cloud Co",
+        "count": 2
+      }
+    ],
+    "by_employer_and_location": [
+      {
+        "employer": "Acme Analytics Labs",
+        "location": "Texas",
+        "count": 3
+      },
+      {
+        "employer": "Northstar Systems",
+        "location": "Texas",
+        "count": 3
+      },
+      {
+        "employer": "Summit Data Works",
+        "location": "Texas",
+        "count": 2
+      },
+      {
+        "employer": "Unknown",
+        "location": "Texas",
+        "count": 2
+      },
+      {
+        "employer": "Vertex Cloud Co",
+        "location": "Texas",
+        "count": 2
+      }
+    ],
+    "scope_disclaimer": "Observed posting volume reflects retrieved advertisements only and does not prove broader company growth, headcount expansion, or unstated hiring intent.",
+    "interpretation": "Observed 4 distinct named employer(s) and 2 posting(s) with unknown employer names. Most frequent named advertiser: Acme Analytics Labs (3 posting(s)). Counts reflect retrieved advertisements only, not confirmed headcount expansion."
+  },
+  "recency_insights": {
+    "status": "available",
+    "within_7_days": 7,
+    "within_30_days": 12,
+    "days_8_to_30": 5,
+    "older_than_30_days": 0,
+    "missing_date": 0,
+    "future_dated": 0,
+    "earliest_posted_at": "2026-12-01T12:00:00Z",
+    "latest_posted_at": "2026-12-12T12:00:00Z",
+    "interpretation": "7 unique posting(s) appeared within 7 days and 12 within 30 days; 0 were older than 30 days, 0 lacked dates, and 0 were future-dated."
+  },
+  "data_quality_and_confidence": {
+    "confidence": {
+      "level": "MODERATE",
+      "score": 65,
+      "disclaimer": "Rule-based evidence-coverage assessment reflecting sample size, disclosure, and quality exclusions (not a statistically validated market prediction).",
+      "rationale": "MODERATE evidence confidence (score 65/100) based on 12 unique eligible posting(s), 9 disclosed salary record(s), and 0 excluded duplicate/high-risk posting(s).",
+      "factors": [
+        {
+          "factor_name": "Sample Size",
+          "status": "caution",
+          "detail": "Moderate sample of 12 unique eligible posting(s) (25+ recommended for HIGH coverage)."
+        },
+        {
+          "factor_name": "Salary Coverage",
+          "status": "favorable",
+          "detail": "75.0% of eligible postings disclose valid salary (9 posting(s))."
+        },
+        {
+          "factor_name": "Data Quality & Completeness",
+          "status": "favorable",
+          "detail": "Duplicates excluded=0, high-risk/review excluded=0, missing employer=2."
+        },
+        {
+          "factor_name": "Source & Collection",
+          "status": "caution",
+          "detail": "Synthetic deterministic fixture dataset (demonstration only, not live job market data)."
+        }
+      ]
+    },
+    "duplicate_exclusions": 0,
+    "high_risk_and_review_exclusions": 0,
+    "stale_exclusions": 0,
+    "missing_salary_count": 3,
+    "missing_salary_pct": 25.0,
+    "missing_employer_postings": 2,
+    "missing_publication_dates": 0,
+    "future_dated_postings": 0,
+    "exclusion_reasons_breakdown": {},
+    "sample_size_limitations": [
+      "Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage."
+    ],
+    "source_and_collection_limitations": [
+      "Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.",
+      "2 demand-eligible posting(s) had missing/unknown employer names."
+    ],
+    "unknown_or_unavailable": [
+      "Compensation unknown/ineligible for 3 eligible posting(s) (25.0%).",
+      "Employer name missing/unknown on 2 eligible posting(s)."
+    ]
+  },
+  "recommendation_summary": {
+    "suggested_job_title": "senior Backend Software Engineer",
+    "salary_band": "USD 117,500.00–147,500.00 (annual middle 50%, n=9)",
+    "top_skills": [
+      "Communication",
+      "Python",
+      "AWS",
+      "Docker",
+      "SQL"
+    ],
+    "basis_note": "Grounded in 12 eligible posting(s); 9 disclosed salary record(s)."
+  },
+  "recommendations": [
+    {
+      "category": "sourcing_focus",
+      "title": "Prioritize Sourcing Channels Where Postings Concentrate",
+      "recommendation": "Consider anchoring initial candidate outreach in 'Texas' while reviewing whether remote/hybrid flexibility matches client requisition priorities.",
+      "observed_evidence_basis": "Observed 12 of 12 eligible posting(s) tagged with location 'Texas'.",
+      "caveat_or_unknown": "Active API posting share may underrepresent direct referrals or unadvertised roles."
+    },
+    {
+      "category": "skills_screen",
+      "title": "Align Intake Calibration with Frequently Observed Skills",
+      "recommendation": "Use the leading observed skills (Communication, Python, AWS, Docker) to separate must-have screening criteria from nice-to-have requirements with the hiring manager.",
+      "observed_evidence_basis": "Skills extracted from 12 posting(s): Communication (75.0%), Python (75.0%), AWS (50.0%), Docker (50.0%).",
+      "caveat_or_unknown": "Dictionary matching covers catalogued skills only; niche domain tools may not appear."
+    },
+    {
+      "category": "compensation_strategy",
+      "title": "Benchmark Budget Against Disclosed Compensation Ranges with Disclosure Caveats",
+      "recommendation": "Share the observed USD/annual middle-50% range as a directional reference while confirming candidate salary expectations during screening.",
+      "observed_evidence_basis": "9 disclosed posting(s); USD/annual median 132,500.00, P25–P75 117,500.00–147,500.00.",
+      "caveat_or_unknown": "25.0% of eligible postings omitted or withheld salary."
+    },
+    {
+      "category": "data_collection",
+      "title": "Improve Evidence Coverage Where Confidence Is Constrained",
+      "recommendation": "Supplement single-source results with additional authorized job providers or expanded date windows, and verify unknown-employer postings before outreach.",
+      "observed_evidence_basis": "Current evidence confidence is MODERATE; unknown_employer=2, duplicates_excluded=0.",
+      "caveat_or_unknown": "Single aggregator snapshot does not capture confidential or internal mobility requisitions."
+    }
+  ],
+  "insights": [
+    {
+      "finding": "Observed active demand across 12 eligible posting(s), led by 'Texas' (12).",
+      "confidence": "Medium",
+      "supporting_postings": 12,
+      "evidence": "eligible_for_demand=12, top_location='Texas' (12)"
+    },
+    {
+      "finding": "Disclosed USD/annual median midpoint is USD 132,500.00 (middle 50%: 117,500.00–147,500.00).",
+      "confidence": "Medium",
+      "supporting_postings": 9,
+      "evidence": "disclosed=9/12 (75.0% coverage), predicted_excluded=0"
+    },
+    {
+      "finding": "Most frequently detected catalogued skill is 'Communication' (75.0%).",
+      "confidence": "Medium",
+      "supporting_postings": 9,
+      "evidence": "Communication: 9/12 postings"
+    },
+    {
+      "finding": "Postings span 4 distinct named employer(s) (2 unknown).",
+      "confidence": "Medium",
+      "supporting_postings": 12,
+      "evidence": "unique_known_employers=4, unknown=2"
+    }
+  ],
+  "run_notes": {
+    "original_request": {
+      "job_role": "Engineer",
+      "location": "Texas",
+      "country": "us",
+      "seniority": null,
+      "work_mode": null,
+      "currency": "USD",
+      "days_back": 30
+    },
+    "clarifying_questions": [
+      "What specific job title or role should I search for (for example, Data Analyst, Backend Engineer, or DevOps Engineer)?",
+      "Optional: Do you have a preferred seniority level (e.g., Junior, Mid, Senior) or work mode (onsite, hybrid, remote)?"
+    ],
+    "user_answers": [
+      {
+        "job_role": "Backend Software Engineer",
+        "preferences": "senior, hybrid"
+      }
+    ],
+    "search_assumptions": [
+      "Initial search targets 'senior Backend Software Engineer' within the last 30 days."
+    ],
+    "raw_posting_count": 12,
+    "deduplicated_count": 12,
+    "retries": 0,
+    "limitations": [
+      "Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage.",
+      "Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.",
+      "2 demand-eligible posting(s) had missing/unknown employer names."
+    ],
+    "execution_trace": [
+      "Intake normalized request: role='Engineer', location='Texas', work_mode=None.",
+      "Request ambiguous; prepared 2 clarification question(s).",
+      "Received clarification round 1; re-evaluating request clarity.",
+      "Clarity check passed; proceeding to search planning.",
+      "Search plan ready: role='senior Backend Software Engineer', location='Texas', country='us', days_back=30.",
+      "Fetch attempt 1 (mode=direct_provider) via 'mock_offline_provider' returned 12 posting(s) across 1 query variant(s).",
+      "Quality assessment on 12 posting(s): demand_eligible=12, salary_eligible=9, skills_eligible=12, duplicates=0, high_risk_or_review=0.",
+      "Sufficiency met on attempt 1: 12 eligible posting(s) (target >= 5).",
+      "Deterministic analytics completed across 1 chunk(s): demand_eligible=12, salary_status=available, top_skills=[Communication, Python, AWS, Docker, SQL]."
+    ]
+  },
+  "evidence_references": [
+    {
+      "metric_name": "total_retrieved_postings",
+      "actual_value": "12",
+      "supporting_postings": 12,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5"
+      ]
+    },
+    {
+      "metric_name": "unique_eligible_demand_postings",
+      "actual_value": "12",
+      "supporting_postings": 12,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5"
+      ]
+    },
+    {
+      "metric_name": "top_observed_role",
+      "actual_value": "senior Backend Software Engineer (12)",
+      "supporting_postings": 12,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5"
+      ]
+    },
+    {
+      "metric_name": "top_observed_location",
+      "actual_value": "Texas (12)",
+      "supporting_postings": 12,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5"
+      ]
+    },
+    {
+      "metric_name": "salary_disclosure_rate",
+      "actual_value": "75.0% (9/12 eligible postings)",
+      "supporting_postings": 9,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-5",
+        "mock_offline_provider:offline-us-6"
+      ]
+    },
+    {
+      "metric_name": "salary_median_USD_annual",
+      "actual_value": "USD 132,500.00 (annual); range 95,000.00-170,000.00",
+      "supporting_postings": 9,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-5",
+        "mock_offline_provider:offline-us-6"
+      ]
+    },
+    {
+      "metric_name": "top_requested_skill",
+      "actual_value": "Communication (75.0%)",
+      "supporting_postings": 9,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5",
+        "mock_offline_provider:offline-us-7"
+      ]
+    },
+    {
+      "metric_name": "top_observed_employer",
+      "actual_value": "Acme Analytics Labs (3)",
+      "supporting_postings": 3,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-6",
+        "mock_offline_provider:offline-us-11"
+      ]
+    },
+    {
+      "metric_name": "postings_within_30_days",
+      "actual_value": "12",
+      "supporting_postings": 12,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5"
+      ]
+    },
+    {
+      "metric_name": "hiring_outlook",
+      "actual_value": "Competitive: eligible_for_demand=12, known_employers=4, within_30d=12, disclosed_salary=9",
+      "supporting_postings": 12,
+      "data_source": "mock_offline_provider",
+      "source_posting_ids": [
+        "mock_offline_provider:offline-us-1",
+        "mock_offline_provider:offline-us-2",
+        "mock_offline_provider:offline-us-3",
+        "mock_offline_provider:offline-us-4",
+        "mock_offline_provider:offline-us-5"
+      ]
+    }
+  ]
+}

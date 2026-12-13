@@ -1,0 +1,354 @@
+"""FastAPI web interface and API reusing the LangGraph runner and report renderers."""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import HTMLResponse
+
+from app.cli.offline_provider import OfflineMockJobProvider
+from app.config.settings import Settings, get_settings
+from app.graph.checkpointer import CheckpointerManager
+from app.runner import ScoutRunResult, TalentMarketScoutRunner
+from app.services.job_providers.adzuna import AdzunaJobProvider
+from app.services.job_providers.base import JobProvider
+from app.services.llm.client import build_chat_model
+from app.web.rate_limit import SlidingWindowRateLimiter
+from app.web.schemas import (
+    BasicHealthResponse,
+    CreateRunRequest,
+    HealthResponse,
+    ResumeRunRequest,
+    RunStateResponse,
+    WebRunStatus,
+)
+
+_TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "index.html"
+
+
+def _map_status(result: ScoutRunResult, mode: Literal["offline", "live"]) -> WebRunStatus:
+    if result.interrupted:
+        return "requires_clarification"
+    if result.status == "clarification_limit_reached":
+        return "failed"
+    if mode == "live" and result.retrieved_count == 0 and result.search_errors:
+        return "failed"
+    if result.status == "completed_with_warnings":
+        return "completed_with_warnings"
+    return "completed"
+
+
+def _source_label(result: ScoutRunResult, mode: Literal["offline", "live"]) -> tuple[str, bool, str]:
+    brief = result.talent_market_brief or {}
+    meta = brief.get("metadata") if isinstance(brief, dict) else {}
+    raw_src = str(
+        result.checkpoint_metadata.get("provider_name")
+        or (meta or {}).get("data_source")
+        or "none"
+    )
+    src = raw_src.lower()
+    if mode == "offline" or "mock" in src or (meta or {}).get("is_synthetic_data"):
+        return ("Mock offline provider data (synthetic, zero network calls)", True, raw_src)
+    if "adzuna" in src or mode == "live":
+        if result.retrieved_count == 0:
+            return ("Real Adzuna API data (no postings returned)", False, raw_src)
+        return ("Real Adzuna API data", False, raw_src)
+    return ("Offline", True, raw_src)
+
+
+def _to_run_response(
+    result: ScoutRunResult,
+    mode: Literal["offline", "live"],
+) -> RunStateResponse:
+    status = _map_status(result, mode)
+    label, is_synthetic, actual_provider = _source_label(result, mode)
+    provider_mode = str(result.checkpoint_metadata.get("fetch_execution_mode") or "direct_provider")
+    err_msg: str | None = None
+    if result.status == "clarification_limit_reached":
+        err_msg = "Maximum clarification rounds reached before request was clear."
+    elif status == "failed" and result.search_errors:
+        err_msg = result.search_errors[0]
+
+    return RunStateResponse(
+        thread_id=result.thread_id,
+        status=status,
+        workflow_status=result.workflow_status,
+        interrupted=result.interrupted,
+        mode=mode,
+        provider_mode=provider_mode,
+        actual_provider=actual_provider,
+        is_synthetic_data=is_synthetic,
+        data_source_label=label,
+        clarification_questions=result.clarification_questions,
+        clarification_question_keys=result.clarification_question_keys,
+        normalized_request=result.normalized_request,
+        search_attempt=result.search_attempt,
+        retrieved_count=result.retrieved_count,
+        eligible_counts=result.eligible_counts,
+        talent_market_brief=result.talent_market_brief,
+        has_json_report=bool(result.report_json),
+        has_markdown_report=bool(result.report_markdown),
+        warnings=result.search_errors,
+        error_message=err_msg,
+    )
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    injected_provider: JobProvider | None = None,
+    injected_chat_model: Any | None = None,
+    injected_narrative_model: Any | None = None,
+    injected_checkpointer: Any | None = None,
+) -> FastAPI:
+    """Construct the FastAPI application with safe checkpointing and live-quota guards."""
+    active_settings = settings or get_settings()
+    rate_limiter = SlidingWindowRateLimiter(
+        max_requests=active_settings.live_rate_limit_max_requests,
+        window_seconds=active_settings.live_rate_limit_window_seconds,
+    )
+
+    @asynccontextmanager
+    async def lifespan(fastapi_app: FastAPI):
+        if injected_checkpointer is not None:
+            fastapi_app.state.checkpointer = injected_checkpointer
+            fastapi_app.state.checkpointer_backend = "memory"
+            yield
+            return
+
+        manager = CheckpointerManager(active_settings)
+        saver = manager.startup()
+        fastapi_app.state.checkpointer = saver
+        fastapi_app.state.checkpointer_backend = manager.backend
+        try:
+            yield
+        finally:
+            manager.shutdown()
+
+    fastapi_app = FastAPI(
+        title="Talent Market Scout Agent",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+
+    def _build_runner(
+        mode: Literal["offline", "live"],
+        fetch_mode: Literal["direct_provider", "llm_tool_calling"] = "direct_provider",
+        use_llm_narrative: bool = False,
+    ) -> TalentMarketScoutRunner:
+        active_provider: JobProvider
+        if injected_provider is not None:
+            active_provider = injected_provider
+        elif mode == "live":
+            active_provider = AdzunaJobProvider(settings=active_settings)
+        else:
+            active_provider = OfflineMockJobProvider()
+
+        active_chat_model = injected_chat_model
+        if active_chat_model is None and mode == "live" and fetch_mode == "llm_tool_calling":
+            active_chat_model = build_chat_model(active_settings)
+
+        return TalentMarketScoutRunner(
+            provider=active_provider,
+            chat_model=active_chat_model,
+            fetch_mode=fetch_mode if (mode == "live" or active_chat_model is not None) else "direct_provider",
+            narrative_model=injected_narrative_model,
+            enable_llm_narrative=bool(use_llm_narrative and (mode == "live" or injected_narrative_model is not None)),
+            checkpointer=getattr(fastapi_app.state, "checkpointer", None),
+        )
+
+    @fastapi_app.get("/", response_class=HTMLResponse)
+    def home() -> HTMLResponse:
+        return HTMLResponse(content=_TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+    @fastapi_app.get("/health", response_model=BasicHealthResponse)
+    def liveness_health() -> BasicHealthResponse:
+        return BasicHealthResponse(status="ok")
+
+    @fastapi_app.get("/api/health", response_model=HealthResponse)
+    def readiness_health() -> HealthResponse:
+        backend = getattr(fastapi_app.state, "checkpointer_backend", "memory")
+        return HealthResponse(
+            status="ready",
+            checkpointer_backend=backend,
+            durable_persistence_configured=active_settings.has_database_url(),
+            app_allow_live=active_settings.app_allow_live,
+            live_adzuna_ready=active_settings.has_adzuna_credentials(),
+            live_groq_ready=active_settings.has_groq_credentials(),
+            public_live_max_results=active_settings.public_live_max_results,
+        )
+
+    @fastapi_app.post("/api/runs", response_model=RunStateResponse)
+    def start_run(payload: CreateRunRequest) -> RunStateResponse:
+        mode = payload.mode
+        resolved_fetch_mode: Literal["direct_provider", "llm_tool_calling"]
+        if mode == "offline":
+            if payload.provider_mode == "llm_tool_calling" and injected_chat_model is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Offline mode runs deterministic direct_provider without calling external LLMs.",
+                )
+            resolved_fetch_mode = (
+                "llm_tool_calling"
+                if (payload.provider_mode == "llm_tool_calling" and injected_chat_model is not None)
+                else "direct_provider"
+            )
+        else:
+            if not active_settings.app_allow_live:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Live API mode is disabled on this deployment (APP_ALLOW_LIVE=false). Use offline mode.",
+                )
+            if injected_provider is None and not active_settings.has_adzuna_credentials():
+                raise HTTPException(
+                    status_code=503,
+                    detail="Live Adzuna credentials are not configured on the server.",
+                )
+            if injected_provider is None and injected_chat_model is None and not active_settings.has_llm_credentials():
+                raise HTTPException(
+                    status_code=503,
+                    detail="Live LLM (Groq) credentials are not configured on the server.",
+                )
+            if payload.provider_mode == "auto":
+                resolved_fetch_mode = (
+                    "direct_provider"
+                    if (injected_provider is not None and injected_chat_model is None)
+                    else "llm_tool_calling"
+                )
+            else:
+                resolved_fetch_mode = payload.provider_mode
+
+            if resolved_fetch_mode == "llm_tool_calling" and injected_chat_model is None:
+                if not active_settings.has_llm_credentials():
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Configured LLM credentials are missing for llm_tool_calling mode.",
+                    )
+            if not rate_limiter.allow("live_global"):
+                raise HTTPException(
+                    status_code=429,
+                    detail="Live API request rate limit exceeded. Try again shortly or use offline mode.",
+                )
+
+        capped_results = (
+            min(payload.max_results, active_settings.public_live_max_results)
+            if mode == "live"
+            else payload.max_results
+        )
+        min_target = min(3, capped_results) if (mode == "live" and capped_results <= 5) else min(5, capped_results)
+        request_dict: dict[str, Any] = {
+            "job_role": payload.job_role,
+            "location": payload.location,
+            "country": payload.country,
+            "seniority": payload.seniority,
+            "work_mode": payload.work_mode,
+            "currency": payload.currency,
+            "days_back": payload.days_back,
+            "max_results": capped_results,
+            "notes": payload.notes,
+        }
+        thread_id = f"web-{uuid4().hex[:12]}"
+        try:
+            runner = _build_runner(
+                mode=mode,
+                fetch_mode=resolved_fetch_mode,
+                use_llm_narrative=payload.use_llm_narrative,
+            )
+            result = runner.start_request(
+                request_dict,
+                thread_id=thread_id,
+                min_postings_target=min_target,
+                initial_metadata={
+                    "requested_mode": mode,
+                    "fetch_mode": resolved_fetch_mode,
+                    "use_llm_narrative": payload.use_llm_narrative,
+                },
+            )
+            return _to_run_response(result, mode=mode)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Workflow execution failed safely ({type(exc).__name__}).",
+            ) from exc
+
+    @fastapi_app.get("/api/runs/{thread_id}", response_model=RunStateResponse)
+    def get_run(thread_id: str) -> RunStateResponse:
+        runner = _build_runner(mode="offline")
+        result = runner.get_run_result(thread_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Execution thread not found.")
+        mode: Literal["offline", "live"] = (
+            "live" if result.checkpoint_metadata.get("requested_mode") == "live" else "offline"
+        )
+        return _to_run_response(result, mode=mode)
+
+    @fastapi_app.post("/api/runs/{thread_id}/resume", response_model=RunStateResponse)
+    def resume_run(thread_id: str, payload: ResumeRunRequest) -> RunStateResponse:
+        probe_runner = _build_runner(mode="offline")
+        existing = probe_runner.get_run_result(thread_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Execution thread not found.")
+        if not existing.interrupted:
+            raise HTTPException(
+                status_code=409,
+                detail="Execution thread is not currently awaiting clarification.",
+            )
+
+        mode: Literal["offline", "live"] = (
+            "live" if existing.checkpoint_metadata.get("requested_mode") == "live" else "offline"
+        )
+        fetch_mode: Literal["direct_provider", "llm_tool_calling"] = (
+            "llm_tool_calling"
+            if existing.checkpoint_metadata.get("fetch_mode") == "llm_tool_calling"
+            else "direct_provider"
+        )
+        use_llm = bool(existing.checkpoint_metadata.get("use_llm_narrative", False))
+
+        if mode == "live" and not active_settings.app_allow_live:
+            raise HTTPException(
+                status_code=403,
+                detail="Live API mode is disabled on this deployment (APP_ALLOW_LIVE=false).",
+            )
+
+        try:
+            runner = _build_runner(mode=mode, fetch_mode=fetch_mode, use_llm_narrative=use_llm)
+            resumed = runner.resume_request(thread_id=thread_id, answers=payload.answers)
+            return _to_run_response(resumed, mode=mode)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed resuming workflow ({type(exc).__name__}).",
+            ) from exc
+
+    @fastapi_app.get("/api/runs/{thread_id}/report.json")
+    def download_json(thread_id: str) -> Response:
+        runner = _build_runner(mode="offline")
+        result = runner.get_run_result(thread_id)
+        if result is None or not result.report_json:
+            raise HTTPException(status_code=404, detail="JSON report not available for this thread.")
+        return Response(
+            content=result.report_json,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="brief_{thread_id}.json"'},
+        )
+
+    @fastapi_app.get("/api/runs/{thread_id}/report.md")
+    def download_markdown(thread_id: str) -> Response:
+        runner = _build_runner(mode="offline")
+        result = runner.get_run_result(thread_id)
+        if result is None or not result.report_markdown:
+            raise HTTPException(status_code=404, detail="Markdown report not available for this thread.")
+        return Response(
+            content=result.report_markdown,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="brief_{thread_id}.md"'},
+        )
+
+    return fastapi_app
+
+
+app = create_app()

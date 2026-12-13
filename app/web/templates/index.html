@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Talent Market Scout Agent</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --ink: #132033;
+      --muted: #5b6b80;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --border: #dce4ef;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    header {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 1.25rem 1.5rem;
+      border-bottom: 3px solid var(--accent);
+    }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    header p { margin: 0.3rem 0 0; font-size: 0.9rem; color: #cbd5e1; }
+    main {
+      max-width: 1020px;
+      margin: 1.5rem auto;
+      padding: 0 1rem 3rem;
+      display: grid;
+      gap: 1.25rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    input, select {
+      width: 100%;
+      padding: 0.55rem 0.65rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.94rem;
+      background: #fff;
+      color: var(--ink);
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.65rem 1.15rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #bfdbfe;
+      text-decoration: none;
+      padding: 0.5rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.ok { background: #dcfce7; color: var(--ok); }
+    .badge.warn { background: #fef3c7; color: var(--warn); }
+    .badge.danger { background: #fee2e2; color: var(--danger); }
+    .hidden { display: none; }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.5rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .notice {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      padding: 0.65rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      margin: 0.75rem 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Talent Market Scout Agent</h1>
+    <p>Evidence-backed hiring intelligence powered by LangGraph HITL, deterministic quality gates &amp; analytics</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="meta-row" id="healthBar">Loading server readiness...</div>
+
+      <form id="scoutForm">
+        <div class="grid">
+          <div>
+            <label for="job_role">Job Role *</label>
+            <input id="job_role" name="job_role" required placeholder="e.g. Data Analyst or Engineer" />
+          </div>
+          <div>
+            <label for="location">Location</label>
+            <input id="location" name="location" placeholder="e.g. Bengaluru, India or Texas" />
+          </div>
+          <div>
+            <label for="seniority">Seniority (optional)</label>
+            <input id="seniority" name="seniority" placeholder="e.g. Junior, Mid, Senior" />
+          </div>
+          <div>
+            <label for="work_mode">Work Mode</label>
+            <select id="work_mode" name="work_mode">
+              <option value="">Any / Unspecified</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="remote">Remote</option>
+              <option value="onsite">On-site</option>
+            </select>
+          </div>
+          <div>
+            <label for="currency">Currency</label>
+            <select id="currency" name="currency">
+              <option value="">Auto (by location)</option>
+              <option value="INR">INR</option>
+              <option value="USD">USD</option>
+              <option value="GBP">GBP</option>
+              <option value="EUR">EUR</option>
+            </select>
+          </div>
+          <div>
+            <label for="days_back">Date Range (days)</label>
+            <input id="days_back" name="days_back" type="number" min="1" max="365" value="30" />
+          </div>
+          <div>
+            <label for="mode">Execution Mode</label>
+            <select id="mode" name="mode">
+              <option value="offline" selected>Offline Demonstration Mode (No API calls)</option>
+              <option value="live" id="liveOption">Live Adzuna Mode (Server opt-in)</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top: 1rem;">
+          <button type="submit" id="submitBtn">Run Market Scout</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card hidden" id="statusSection">
+      <div class="meta-row">
+        <span><strong>Thread ID:</strong> <code id="threadIdLabel"></code></span>
+        <span><strong>Status:</strong> <span class="badge" id="statusBadge"></span></span>
+        <span><strong>Mode:</strong> <span id="execModeLabel"></span></span>
+        <span><strong>Provider:</strong> <code id="providerLabel"></code></span>
+        <span><strong>Data Source:</strong> <span id="sourceLabel"></span></span>
+      </div>
+      <div id="statusMessage"></div>
+    </section>
+
+    <section class="card hidden" id="clarifySection">
+      <h2>Human-in-the-Loop Clarification Required</h2>
+      <p style="font-size: 0.9rem; color: var(--muted);">
+        LangGraph paused execution at checkpointed thread <code id="clarifyThread"></code>. Provide answers below to resume the exact same thread.
+      </p>
+      <form id="clarifyForm">
+        <div id="clarifyQuestions" class="grid" style="grid-template-columns: 1fr;"></div>
+        <div style="margin-top: 1rem;">
+          <button type="submit" id="resumeBtn">Resume Workflow</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card hidden" id="briefSection">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+        <h2 style="margin:0;">Talent Market Brief</h2>
+        <div>
+          <a id="downloadJson" class="btn-secondary" href="#" download>Download JSON</a>
+          <a id="downloadMd" class="btn-secondary" href="#" download>Download Markdown</a>
+        </div>
+      </div>
+      <div id="syntheticBanner" class="notice hidden">
+        <strong>SYNTHETIC / MOCK DEMONSTRATION DATA:</strong> Generated from offline mock postings, not live market findings.
+      </div>
+      <div id="liveBanner" class="notice hidden" style="background:#dcfce7;border-color:#86efac;color:#166534;">
+        <strong>LIVE REAL MARKET DATA:</strong> Retrieved from Adzuna Jobs API via LangChain tool calling (not synthetic fixtures).
+      </div>
+      <div id="briefBody"></div>
+    </section>
+  </main>
+
+  <script>
+    let activeThreadId = null;
+    let activeQuestionKeys = [];
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const h = await res.json();
+        const bar = document.getElementById('healthBar');
+        const liveOpt = document.getElementById('liveOption');
+        if (!h.app_allow_live) {
+          liveOpt.disabled = true;
+          liveOpt.textContent = 'Live Mode (Disabled on server: APP_ALLOW_LIVE=false)';
+        } else if (!h.live_adzuna_ready || !h.live_groq_ready) {
+          liveOpt.disabled = true;
+          liveOpt.textContent = 'Live Mode (Server Adzuna/Groq keys missing)';
+        } else {
+          liveOpt.disabled = false;
+          liveOpt.textContent = 'Live Mode (Groq tool-calling + Real Adzuna API)';
+        }
+        bar.innerHTML =
+          `<span>Checkpointer: <strong>${h.checkpointer_backend}</strong></span>` +
+          `<span>Live API Enabled: <strong>${h.app_allow_live}</strong></span>` +
+          `<span>Adzuna Configured: <strong>${h.live_adzuna_ready}</strong></span>` +
+          `<span>Groq Configured: <strong>${h.live_groq_ready}</strong></span>` +
+          `<span>Max Live Results: <strong>${h.public_live_max_results}</strong></span>`;
+      } catch (e) {
+        document.getElementById('healthBar').textContent = 'Health check failed.';
+      }
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderRunState(data) {
+      activeThreadId = data.thread_id;
+      const statusSec = document.getElementById('statusSection');
+      const clarifySec = document.getElementById('clarifySection');
+      const briefSec = document.getElementById('briefSection');
+
+      statusSec.classList.remove('hidden');
+      document.getElementById('threadIdLabel').textContent = data.thread_id;
+      document.getElementById('execModeLabel').textContent = `${data.mode} (${data.provider_mode || 'direct_provider'})`;
+      document.getElementById('providerLabel').textContent = data.actual_provider || 'none';
+      document.getElementById('sourceLabel').textContent = data.data_source_label;
+
+      const badge = document.getElementById('statusBadge');
+      badge.textContent = data.status;
+      badge.className = 'badge ' + (
+        data.status === 'completed' ? 'ok' :
+        data.status === 'failed' ? 'danger' : 'warn'
+      );
+
+      document.getElementById('statusMessage').textContent =
+        data.error_message ||
+        `Retrieved ${data.retrieved_count} posting(s); eligible demand=${data.eligible_counts.demand || 0}, salary=${data.eligible_counts.salary || 0}, skills=${data.eligible_counts.skills || 0}.`;
+
+      if (data.status === 'requires_clarification' && data.clarification_questions.length) {
+        briefSec.classList.add('hidden');
+        clarifySec.classList.remove('hidden');
+        document.getElementById('clarifyThread').textContent = data.thread_id;
+        activeQuestionKeys = data.clarification_question_keys || [];
+        const container = document.getElementById('clarifyQuestions');
+        container.innerHTML = data.clarification_questions.map((q, i) => {
+          const key = activeQuestionKeys[i] || `answer_${i + 1}`;
+          return `<div><label for="q_${i}">${escapeHtml(q)}</label><input id="q_${i}" data-key="${escapeHtml(key)}" placeholder="Enter clarification answer..." /></div>`;
+        }).join('');
+        return;
+      }
+
+      clarifySec.classList.add('hidden');
+      if (data.talent_market_brief) {
+        renderBrief(data);
+      }
+    }
+
+    function renderBrief(data) {
+      const b = data.talent_market_brief;
+      const briefSec = document.getElementById('briefSection');
+      briefSec.classList.remove('hidden');
+      document.getElementById('downloadJson').href = `/api/runs/${encodeURIComponent(data.thread_id)}/report.json`;
+      document.getElementById('downloadMd').href = `/api/runs/${encodeURIComponent(data.thread_id)}/report.md`;
+
+      const synthBanner = document.getElementById('syntheticBanner');
+      const liveBanner = document.getElementById('liveBanner');
+      if (b.metadata && b.metadata.is_synthetic_data) {
+        synthBanner.classList.remove('hidden');
+        liveBanner.classList.add('hidden');
+      } else {
+        synthBanner.classList.add('hidden');
+        liveBanner.classList.remove('hidden');
+      }
+
+      const outlook = b.hiring_outlook;
+      const conf = b.data_quality_and_confidence.confidence;
+      const insightsRows = (b.insights || [])
+        .map(ins => `<li><span class="badge">${escapeHtml(ins.confidence)}</span> ${escapeHtml(ins.finding)} <span style="color:var(--muted);font-size:0.84rem;">(${escapeHtml(ins.supporting_postings)} posting(s) — ${escapeHtml(ins.evidence)})</span></li>`)
+        .join('');
+      const topSkills = (b.skills_insights.most_requested_skills || []).slice(0, 8)
+        .map(s => `<tr><td>${escapeHtml(s.skill)}</td><td>${escapeHtml(s.category)}</td><td>${s.count} (${s.percentage.toFixed(1)}%)</td></tr>`)
+        .join('');
+      const salGroups = (b.salary_insights.groups || [])
+        .map(g => `<tr><td>${escapeHtml(g.currency)} / ${escapeHtml(g.period)}</td><td>${g.posting_count}</td><td>${g.min_salary.toLocaleString()}</td><td>${g.median_salary.toLocaleString()}</td><td>${g.max_salary.toLocaleString()}</td></tr>`)
+        .join('');
+      const recs = (b.recommendations || [])
+        .map(r => `<li><strong>${escapeHtml(r.title)}:</strong> ${escapeHtml(r.recommendation)} <br/><span style="color:var(--muted);font-size:0.84rem;">Basis: ${escapeHtml(r.observed_evidence_basis)}</span></li>`)
+        .join('');
+      const limits = (b.executive_summary.important_limitations || [])
+        .map(l => `<li>${escapeHtml(l)}</li>`).join('');
+
+      const recsSummary = b.recommendation_summary ? `
+        <p><strong>Suggested Title:</strong> ${escapeHtml(b.recommendation_summary.suggested_job_title)} |
+        <strong>Salary Band:</strong> ${escapeHtml(b.recommendation_summary.salary_band)} |
+        <strong>Top Skills:</strong> ${escapeHtml((b.recommendation_summary.top_skills || []).join(', ') || 'None')}</p>
+      ` : '';
+
+      document.getElementById('briefBody').innerHTML = `
+        <p>${escapeHtml(b.executive_summary.summary || b.executive_summary.request_overview)}</p>
+        <p><strong>Hiring Outlook:</strong> <span class="badge">${escapeHtml(outlook.rating)}</span> — ${escapeHtml(outlook.explanation)}</p>
+        <p><strong>Confidence:</strong> <span class="badge">${escapeHtml(conf.level)} (${conf.score}/100)</span> — ${escapeHtml(conf.rationale)}</p>
+        ${recsSummary}
+        <h3>Key Insights</h3>
+        <ul>${insightsRows || '<li>No structured insights generated.</li>'}</ul>
+        <h3>Salary Benchmarks</h3>
+        ${salGroups ? `<table><tr><th>Currency / Period</th><th>Disclosed</th><th>Min</th><th>Median</th><th>Max</th></tr>${salGroups}</table>` : `<p>${escapeHtml(b.salary_insights.insufficiency_notice || 'Unavailable')}</p>`}
+        <h3>Top Requested Skills</h3>
+        ${topSkills ? `<table><tr><th>Skill</th><th>Category</th><th>Support</th></tr>${topSkills}</table>` : '<p>No catalogued skills observed.</p>'}
+        <h3>Recommendations</h3>
+        <ul>${recs}</ul>
+        <h3>Key Limitations</h3>
+        <ul>${limits || '<li>None recorded.</li>'}</ul>
+      `;
+    }
+
+    document.getElementById('scoutForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Running...';
+      try {
+        const fd = new FormData(ev.target);
+        const chosenMode = fd.get('mode') || 'offline';
+        const payload = {
+          job_role: fd.get('job_role'),
+          location: fd.get('location') || null,
+          seniority: fd.get('seniority') || null,
+          work_mode: fd.get('work_mode') || null,
+          currency: fd.get('currency') || null,
+          days_back: Number(fd.get('days_back') || 30),
+          mode: chosenMode,
+          provider_mode: chosenMode === 'live' ? 'llm_tool_calling' : 'direct_provider',
+        };
+        const res = await fetch('/api/runs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          renderRunState({
+            thread_id: 'rejected',
+            status: 'failed',
+            data_source_label: payload.mode,
+            clarification_questions: [],
+            retrieved_count: 0,
+            eligible_counts: {},
+            error_message: data.detail || 'Request failed',
+          });
+          return;
+        }
+        renderRunState(data);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run Market Scout';
+      }
+    });
+
+    document.getElementById('clarifyForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = document.getElementById('resumeBtn');
+      btn.disabled = true;
+      btn.textContent = 'Resuming...';
+      try {
+        const inputs = document.querySelectorAll('#clarifyQuestions input');
+        const answers = {};
+        inputs.forEach((el) => {
+          if (el.value.trim()) answers[el.dataset.key] = el.value.trim();
+        });
+        const res = await fetch(`/api/runs/${encodeURIComponent(activeThreadId)}/resume`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ answers }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || 'Resume failed');
+          return;
+        }
+        renderRunState(data);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Resume Workflow';
+      }
+    });
+
+    loadHealth();
+  </script>
+</body>
+</html>

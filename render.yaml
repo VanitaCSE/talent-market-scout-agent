@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: talent-market-scout-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.web.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.5"
+      - key: LLM_PROVIDER
+        value: groq
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: FETCH_EXECUTION_MODE
+        value: direct_provider
+      - key: APP_ALLOW_LIVE
+        value: "false"
+      - key: PUBLIC_LIVE_MAX_RESULTS
+        value: "10"
+      - key: LIVE_RATE_LIMIT_MAX_REQUESTS
+        value: "10"
+      - key: LIVE_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: REQUIRE_DURABLE_CHECKPOINTER
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADZUNA_APP_ID
+        sync: false
+      - key: ADZUNA_APP_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

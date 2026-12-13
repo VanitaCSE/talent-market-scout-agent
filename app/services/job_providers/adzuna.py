@@ -1,0 +1,407 @@
+"""Adzuna Job Search API provider implementation."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
+import logging
+import re
+from typing import Any
+
+import httpx
+from pydantic import ValidationError
+
+from app.config.settings import Settings, get_settings
+from app.schemas.job import JobPosting
+from app.services.job_providers.base import (
+    JobProvider,
+    JobProviderAuthError,
+    JobProviderBadRequestError,
+    JobProviderConfigError,
+    JobProviderRateLimitError,
+    JobProviderTransientError,
+    JobSearchQuery,
+    JobSearchResult,
+)
+
+logger = logging.getLogger(__name__)
+
+# Official Adzuna country code -> local salary currency mapping
+ADZUNA_COUNTRY_CURRENCIES: dict[str, str] = {
+    "at": "EUR",
+    "au": "AUD",
+    "be": "EUR",
+    "br": "BRL",
+    "ca": "CAD",
+    "ch": "CHF",
+    "de": "EUR",
+    "es": "EUR",
+    "fr": "EUR",
+    "gb": "GBP",
+    "in": "INR",
+    "it": "EUR",
+    "nl": "EUR",
+    "nz": "NZD",
+    "pl": "PLN",
+    "sg": "SGD",
+    "us": "USD",
+    "za": "ZAR",
+}
+
+_SECRET_QUERY_RE = re.compile(r"(app_id|app_key)=[^&\s]+", re.IGNORECASE)
+
+
+def redact_sensitive_text(text: str, secrets: tuple[str, ...] = ()) -> str:
+    """Remove credential query parameters and known secret strings from text."""
+    cleaned = _SECRET_QUERY_RE.sub(r"\1=[REDACTED]", text)
+    for secret in secrets:
+        if secret:
+            cleaned = cleaned.replace(secret, "[REDACTED]")
+    return cleaned
+
+
+class AdzunaJobProvider(JobProvider):
+    """Async client for the official Adzuna Job Search API.
+
+    Endpoint:
+        GET https://api.adzuna.com/v1/api/jobs/{country}/search/{page}
+    """
+
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        client: httpx.AsyncClient | None = None,
+        sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._settings = settings or get_settings()
+        self._client = client
+        self._sleep = sleep_fn
+
+    @property
+    def provider_name(self) -> str:
+        return "adzuna"
+
+    def _require_credentials(self) -> tuple[str, str]:
+        if not self._settings.has_adzuna_credentials():
+            raise JobProviderConfigError(
+                "Adzuna API credentials are missing. Set ADZUNA_APP_ID and ADZUNA_APP_KEY."
+            )
+        assert self._settings.adzuna_app_id is not None
+        assert self._settings.adzuna_app_key is not None
+        return (
+            self._settings.adzuna_app_id.get_secret_value().strip(),
+            self._settings.adzuna_app_key.get_secret_value().strip(),
+        )
+
+    async def search(self, query: JobSearchQuery) -> JobSearchResult:
+        """Execute paginated search against Adzuna and return normalized JobPostings."""
+        app_id, app_key = self._require_credentials()
+        country = (query.country or self._settings.adzuna_country).lower()
+        results_per_page = min(query.results_per_page, self._settings.adzuna_results_per_page)
+        max_pages = min(query.max_pages, self._settings.adzuna_max_pages)
+
+        postings: list[JobPosting] = []
+        warnings: list[str] = []
+        total_results: int | None = None
+        pages_fetched = 0
+        raw_items_seen = 0
+
+        async def _run_with_client(http_client: httpx.AsyncClient) -> None:
+            nonlocal total_results, pages_fetched, raw_items_seen
+
+            start_page = query.page
+            for page in range(start_page, start_page + max_pages):
+                payload = await self._fetch_page(
+                    http_client=http_client,
+                    country=country,
+                    page=page,
+                    query=query,
+                    results_per_page=results_per_page,
+                    app_id=app_id,
+                    app_key=app_key,
+                )
+                pages_fetched += 1
+
+                if total_results is None and isinstance(payload.get("count"), int):
+                    total_results = payload["count"]
+
+                raw_results = payload.get("results")
+                if not isinstance(raw_results, list):
+                    raise JobProviderTransientError(
+                        "Adzuna API returned an unexpected payload without a 'results' list."
+                    )
+
+                if not raw_results:
+                    break
+
+                raw_items_seen += len(raw_results)
+                retrieved_at = datetime.now(timezone.utc)
+                for item in raw_results:
+                    normalized = self._normalize_item(
+                        item=item,
+                        country=country,
+                        retrieved_at=retrieved_at,
+                        warnings=warnings,
+                    )
+                    if normalized is not None:
+                        postings.append(normalized)
+
+                if len(raw_results) < results_per_page:
+                    break
+                if total_results is not None and raw_items_seen >= total_results:
+                    break
+
+        if self._client is not None:
+            await _run_with_client(self._client)
+        else:
+            timeout = httpx.Timeout(
+                self._settings.adzuna_timeout_seconds,
+                connect=min(10.0, self._settings.adzuna_timeout_seconds),
+            )
+            async with httpx.AsyncClient(timeout=timeout) as owned_client:
+                await _run_with_client(owned_client)
+
+        return JobSearchResult(
+            provider=self.provider_name,
+            query=query,
+            total_results=total_results,
+            pages_fetched=pages_fetched,
+            postings=postings,
+            warnings=warnings,
+        )
+
+    async def _fetch_page(
+        self,
+        http_client: httpx.AsyncClient,
+        country: str,
+        page: int,
+        query: JobSearchQuery,
+        results_per_page: int,
+        app_id: str,
+        app_key: str,
+    ) -> dict[str, Any]:
+        """Fetch a single Adzuna search page with bounded exponential backoff."""
+        base_url = self._settings.adzuna_base_url.rstrip("/")
+        url = f"{base_url}/{country}/search/{page}"
+        params: dict[str, str | int] = {
+            "app_id": app_id,
+            "app_key": app_key,
+            "results_per_page": results_per_page,
+            "what": query.query,
+            "content-type": "application/json",
+        }
+        if query.location:
+            params["where"] = query.location
+        if query.days_back is not None:
+            params["max_days_old"] = query.days_back
+        if query.full_time_only:
+            params["full_time"] = 1
+        if query.permanent_only:
+            params["permanent"] = 1
+
+        max_retries = self._settings.adzuna_max_retries
+        secrets = (app_id, app_key)
+
+        for attempt in range(max_retries + 1):
+            try:
+                response = await http_client.get(
+                    url, params=params, headers={"Accept": "application/json"}
+                )
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                safe_err = redact_sensitive_text(str(exc), secrets)
+                logger.warning(
+                    "Adzuna transient request error on country=%s page=%s attempt=%s: %s",
+                    country,
+                    page,
+                    attempt + 1,
+                    safe_err,
+                )
+                if attempt >= max_retries:
+                    raise JobProviderTransientError(
+                        f"Adzuna request failed after {max_retries + 1} attempts: {safe_err}"
+                    ) from exc
+                await self._sleep(self._compute_backoff(attempt))
+                continue
+
+            status = response.status_code
+            logger.info(
+                "Adzuna response country=%s page=%s status=%s", country, page, status
+            )
+
+            if status in (401, 403):
+                raise JobProviderAuthError(
+                    f"Adzuna authentication failed with HTTP {status}. Verify ADZUNA_APP_ID and ADZUNA_APP_KEY."
+                )
+
+            if status in (400, 404, 422):
+                raise JobProviderBadRequestError(
+                    f"Adzuna rejected request parameters with HTTP {status}."
+                )
+
+            if status == 429:
+                if attempt >= max_retries:
+                    raise JobProviderRateLimitError(
+                        f"Adzuna rate limit exceeded (HTTP 429) after {max_retries + 1} attempts."
+                    )
+                retry_after = self._parse_retry_after(response.headers.get("Retry-After"))
+                delay = retry_after if retry_after is not None else self._compute_backoff(attempt)
+                await self._sleep(delay)
+                continue
+
+            if status >= 500:
+                if attempt >= max_retries:
+                    raise JobProviderTransientError(
+                        f"Adzuna server error HTTP {status} persisted after {max_retries + 1} attempts."
+                    )
+                await self._sleep(self._compute_backoff(attempt))
+                continue
+
+            if status >= 400:
+                raise JobProviderBadRequestError(
+                    f"Adzuna returned unexpected client error HTTP {status}."
+                )
+
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise JobProviderTransientError(
+                    "Adzuna API returned invalid JSON."
+                ) from exc
+
+            if not isinstance(data, dict):
+                raise JobProviderTransientError(
+                    "Adzuna API returned a non-object JSON payload."
+                )
+            return data
+
+        raise JobProviderTransientError("Adzuna request terminated unexpectedly.")
+
+    def _compute_backoff(self, attempt: int) -> float:
+        base = self._settings.adzuna_retry_backoff_seconds
+        return min(10.0, base * (2**attempt))
+
+    @staticmethod
+    def _parse_retry_after(header_value: str | None) -> float | None:
+        if not header_value:
+            return None
+        try:
+            seconds = float(header_value.strip())
+        except ValueError:
+            return None
+        return max(0.0, min(10.0, seconds))
+
+    def _normalize_item(
+        self,
+        item: Any,
+        country: str,
+        retrieved_at: datetime,
+        warnings: list[str],
+    ) -> JobPosting | None:
+        """Map one Adzuna JSON result dict into a validated JobPosting."""
+        if not isinstance(item, dict):
+            warnings.append("Skipped non-object job item in Adzuna response.")
+            return None
+
+        job_id = item.get("id")
+        title = item.get("title")
+        if job_id is None or not str(job_id).strip() or not str(title or "").strip():
+            warnings.append("Skipped Adzuna item missing required id or title.")
+            return None
+
+        company_obj = item.get("company")
+        company_name = (
+            company_obj.get("display_name") if isinstance(company_obj, dict) else None
+        )
+
+        location_obj = item.get("location")
+        location_display = None
+        area_country = None
+        area_city = None
+        if isinstance(location_obj, dict):
+            location_display = location_obj.get("display_name")
+            area = location_obj.get("area")
+            if isinstance(area, list) and area:
+                area_country = str(area[0]).strip() or None
+                if len(area) > 1:
+                    area_city = str(area[-1]).strip() or None
+
+        if not area_country:
+            area_country = country.upper()
+
+        employment_parts = [
+            str(part).strip()
+            for part in (item.get("contract_time"), item.get("contract_type"))
+            if part and str(part).strip()
+        ]
+        employment_type = " / ".join(employment_parts) if employment_parts else None
+
+        raw_min = self._safe_float(item.get("salary_min"))
+        raw_max = self._safe_float(item.get("salary_max"))
+        clean_min = raw_min if (raw_min is not None and raw_min > 0) else None
+        clean_max = raw_max if (raw_max is not None and raw_max > 0) else None
+        has_positive_salary = clean_min is not None or clean_max is not None
+
+        raw_predicted = item.get("salary_is_predicted")
+        salary_is_predicted: bool | None = None
+        if raw_predicted is not None:
+            salary_is_predicted = str(raw_predicted).strip().lower() in {"1", "true"}
+
+        currency = ADZUNA_COUNTRY_CURRENCIES.get(country) if has_positive_salary else None
+        period = "annual" if has_positive_salary else None
+        is_disclosed = bool(has_positive_salary and not salary_is_predicted)
+
+        posted_at = item.get("created")
+        job_url = item.get("redirect_url")
+
+        candidate: dict[str, Any] = {
+            "source": self.provider_name,
+            "source_job_id": str(job_id).strip(),
+            "title": str(title).strip(),
+            "company": company_name,
+            "description": item.get("description"),
+            "location": location_display,
+            "country": area_country,
+            "city": area_city,
+            "employment_type": employment_type,
+            "salary_min": clean_min,
+            "salary_max": clean_max,
+            "salary_currency": currency,
+            "salary_period": period,
+            "salary_is_disclosed": is_disclosed,
+            "salary_is_predicted": salary_is_predicted,
+            "raw_salary_min": raw_min,
+            "raw_salary_max": raw_max,
+            "raw_salary_currency": ADZUNA_COUNTRY_CURRENCIES.get(country) if (raw_min is not None or raw_max is not None) else None,
+            "raw_salary_period": "annual" if (raw_min is not None or raw_max is not None) else None,
+            "posted_at": posted_at,
+            "raw_posted_at": str(posted_at) if posted_at is not None else None,
+            "job_url": job_url,
+            "raw_job_url": str(job_url) if job_url is not None else None,
+            "retrieved_at": retrieved_at,
+        }
+
+        try:
+            return JobPosting.model_validate(candidate)
+        except ValidationError as exc:
+            error_fields = {
+                str(err["loc"][0]) for err in exc.errors() if err.get("loc")
+            }
+            if "posted_at" in error_fields:
+                candidate["posted_at"] = None
+                warnings.append(f"Posting {job_id}: ignored invalid posted_at timestamp.")
+            if "job_url" in error_fields:
+                candidate["job_url"] = None
+                warnings.append(f"Posting {job_id}: ignored invalid job_url.")
+            try:
+                return JobPosting.model_validate(candidate)
+            except ValidationError:
+                warnings.append(f"Skipped Adzuna item {job_id} due to schema validation error.")
+                return None
+
+    @staticmethod
+    def _safe_float(value: object) -> float | None:
+        if value is None or value == "":
+            return None
+        try:
+            return float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
