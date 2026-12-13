@@ -163,10 +163,16 @@ def _build_deterministic_narrative(
     # Executive observations
     observations: list[str] = []
     if counts.eligible_for_demand == 0:
-        observations.append(
-            f"{prefix}Retrieved {counts.total_retrieved} posting(s), with 0 remaining eligible "
-            "after duplicate and quality filters."
-        )
+        if counts.total_retrieved == 0:
+            observations.append(
+                f"{prefix}Zero job postings were retrieved for '{requested_role}' ({requested_location}); "
+                "insufficient evidence to assess demand (does not prove low market demand)."
+            )
+        else:
+            observations.append(
+                f"{prefix}Retrieved {counts.total_retrieved} posting(s) for '{requested_role}' ({requested_location}), "
+                "but 0 remained eligible after duplicate, relevance, and quality filters."
+            )
     else:
         observations.append(
             f"{prefix}Analyzed {counts.eligible_for_demand} unique quality-eligible posting(s) "
@@ -331,12 +337,19 @@ def classify_hiring_outlook(
     )
 
     if eligible == 0:
+        if counts.total_retrieved == 0:
+            explanation = (
+                f"Insufficient evidence: 0 postings were retrieved for the executed query "
+                f"(candidate supply and market demand cannot be assessed from zero results)."
+            )
+        else:
+            explanation = (
+                f"Insufficient evidence: {counts.total_retrieved} posting(s) retrieved, but 0 remained "
+                "eligible after relevance, duplicate, and quality checks (candidate supply is unmeasured)."
+            )
         return HiringOutlookSection(
-            rating="Hard to fill",
-            explanation=(
-                f"Zero eligible postings observed from {counts.total_retrieved} retrieved "
-                "(directional demand-side rating only; evidence is insufficient and candidate supply is unmeasured)."
-            ),
+            rating="Insufficient evidence",
+            explanation=explanation,
             evidence_basis=f"eligible_for_demand=0, total_retrieved={counts.total_retrieved}",
         )
 
@@ -669,10 +682,18 @@ class TalentMarketBriefGenerator:
         retries: int = 0,
         total_api_matches: int | None = None,
         configured_result_cap: int | None = None,
+        retrieval_outcome: str | None = None,
+        retrieval_diagnostic: str | None = None,
     ) -> TalentMarketBrief:
         """Transform deterministic analytics into a validated TalentMarketBrief."""
         req = dict(normalized_request or {})
         requested_role = str(req.get("job_role") or "Unspecified Role")
+        seniority = str(req.get("seniority") or "").strip()
+        display_role = (
+            f"{seniority} {requested_role}".strip()
+            if seniority and seniority.lower() not in requested_role.lower()
+            else requested_role
+        )
         requested_location = str(req.get("location") or "Unspecified Location")
         work_mode = req.get("work_mode")
 
@@ -693,7 +714,7 @@ class TalentMarketBriefGenerator:
         # Deterministic baseline prose (always available)
         baseline_draft = _build_deterministic_narrative(
             analytics=analytics,
-            requested_role=requested_role,
+            requested_role=display_role,
             requested_location=requested_location,
             is_synthetic_data=is_synthetic_data,
         )
@@ -704,7 +725,7 @@ class TalentMarketBriefGenerator:
         if self._use_llm_narrative or self._narrative_model is not None:
             assisted_draft, mode_used, reason = self._try_groq_narrative(
                 analytics=analytics,
-                requested_role=requested_role,
+                requested_role=display_role,
                 requested_location=requested_location,
                 is_synthetic_data=is_synthetic_data,
             )
@@ -716,7 +737,22 @@ class TalentMarketBriefGenerator:
         # Limitations & unknown-information assembly
         sample_limits: list[str] = []
         if counts.eligible_for_demand == 0:
-            sample_limits.append("Zero eligible postings remain after filtering.")
+            if retrieval_outcome in {"provider_error", "no_tool_call"}:
+                sample_limits.append(
+                    "Retrieval failed or did not complete a valid provider query; market brief lacks posting data."
+                )
+            elif counts.total_retrieved == 0:
+                sample_limits.append(
+                    "API retrieval returned 0 matching postings for the executed query constraints "
+                    "(insufficient retrieved evidence does not prove low actual market demand)."
+                )
+            else:
+                sample_limits.append(
+                    f"Retrieved {counts.total_retrieved} posting(s), but 0 remained eligible after relevance, "
+                    "duplicate, and quality filtering."
+                )
+            if retrieval_diagnostic:
+                sample_limits.append(retrieval_diagnostic)
         elif counts.eligible_for_demand <= 5:
             sample_limits.append(
                 f"Small sample size ({counts.eligible_for_demand} unique relevant posting(s)); "
@@ -842,41 +878,51 @@ class TalentMarketBriefGenerator:
         overview_wm = f", work mode '{work_mode}'" if work_mode else ""
         synth_tag = " [SYNTHETIC FIXTURES]" if is_synthetic_data else ""
         request_overview = (
-            f"Talent market brief{synth_tag} for '{requested_role}' in '{requested_location}'"
+            f"Talent market brief{synth_tag} for '{display_role}' in '{requested_location}'"
             f"{overview_wm}, drawing on {counts.total_retrieved} retrieved posting(s) "
             f"from '{data_source}' ({counts.eligible_for_demand} unique eligible)."
         )
 
         # Build concise 2-3 sentence executive summary paragraph
         sal_grp = analytics.salary.groups[0] if analytics.salary.groups else None
-        sentence_2 = (
-            f"Disclosed {sal_grp.currency}/{sal_grp.period} median salary is {sal_grp.currency} {sal_grp.median_salary:,.2f} "
-            f"(middle 50%: {sal_grp.percentile_25:,.2f}–{sal_grp.percentile_75:,.2f} across {sal_grp.posting_count} posting(s))."
-            if sal_grp is not None
-            else "Disclosed employer compensation data is currently insufficient to establish a market salary band."
-        )
-        sentence_3 = (
-            f"Hiring outlook is {hiring_outlook.rating} ({confidence.level} confidence); top catalogued skills include "
-            f"{', '.join(analytics.skills.top_skills[:4]) or 'none matched'}."
-        )
+        if counts.eligible_for_demand == 0:
+            sentence_2 = (
+                "Insufficient evidence to benchmark market demand, compensation, or skills because zero eligible "
+                "postings were available after retrieval and quality filtering (this reflects limited query matches "
+                "or retrieval failures rather than proven low market demand)."
+            )
+            sentence_3 = (
+                f"Hiring outlook is {hiring_outlook.rating} ({confidence.level} confidence); "
+                "no salary bands or catalogued skill frequencies are asserted without posting evidence."
+            )
+        else:
+            sentence_2 = (
+                f"Disclosed {sal_grp.currency}/{sal_grp.period} median salary is {sal_grp.currency} {sal_grp.median_salary:,.2f} "
+                f"(middle 50%: {sal_grp.percentile_25:,.2f}–{sal_grp.percentile_75:,.2f} across {sal_grp.posting_count} posting(s))."
+                if sal_grp is not None
+                else "Disclosed employer compensation data is currently insufficient to establish a market salary band."
+            )
+            sentence_3 = (
+                f"Hiring outlook is {hiring_outlook.rating} ({confidence.level} confidence); top catalogued skills include "
+                f"{', '.join(analytics.skills.top_skills[:4]) or 'none matched'}."
+            )
         exec_summary_text = f"{request_overview} {sentence_2} {sentence_3}"
 
-        seniority = str(req.get("seniority") or "").strip()
-        suggested_title = (
-            f"{seniority} {requested_role}".strip()
-            if seniority and seniority.lower() not in requested_role.lower()
-            else requested_role
-        )
+        suggested_title = display_role
         salary_band = (
             f"{sal_grp.currency} {sal_grp.percentile_25:,.2f}–{sal_grp.percentile_75:,.2f} "
             f"({sal_grp.period} middle 50%, n={sal_grp.posting_count})"
             if sal_grp is not None
-            else "Insufficient disclosed salary data — confirm compensation with internal HR bands"
+            else (
+                "Unavailable — zero eligible postings retrieved; confirm compensation with internal HR bands"
+                if counts.eligible_for_demand == 0
+                else "Insufficient disclosed salary data — confirm compensation with internal HR bands"
+            )
         )
         rec_summary = HiringRecommendationSummary(
             suggested_job_title=suggested_title,
             salary_band=salary_band,
-            top_skills=list(analytics.skills.top_skills[:5]),
+            top_skills=list(analytics.skills.top_skills[:5]) if counts.eligible_for_demand > 0 else [],
             basis_note=(
                 f"Grounded in {counts.eligible_for_demand} eligible posting(s); "
                 f"{analytics.salary.disclosed_count} disclosed salary record(s)."

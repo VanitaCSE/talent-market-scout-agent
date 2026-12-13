@@ -43,9 +43,9 @@ def test_hiring_outlook_categories_and_insufficient_evidence() -> None:
     """Covers Favourable, Competitive, Hard to fill, and conservative insufficient-data rules."""
     now = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 
-    # 1. Zero postings -> Hard to fill (never Favourable)
+    # 1. Zero postings -> Insufficient evidence (never Hard to fill or Favourable)
     zero_res = classify_hiring_outlook(MarketAnalyticsEngine().analyze([], reference_now=now))
-    assert zero_res.rating == "Hard to fill"
+    assert zero_res.rating == "Insufficient evidence"
     assert "\n" not in zero_res.explanation
     assert "insufficient" in zero_res.explanation.lower()
 

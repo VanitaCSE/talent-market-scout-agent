@@ -23,12 +23,31 @@ def assess_confidence(
     factors: list[ConfidenceFactor] = []
 
     if eligible == 0:
-        detail = "Zero unique relevant eligible postings remain after quality, relevance, and duplicate filters."
+        if retrieved == 0:
+            detail = (
+                "Zero postings were retrieved from the provider query; market evidence is "
+                "insufficient and does not prove low actual market demand."
+            )
+            rationale = (
+                "LOW confidence: zero postings were retrieved for the executed query parameters, "
+                "so market conclusions cannot be supported."
+            )
+        else:
+            detail = (
+                f"Retrieved {retrieved} posting(s), but 0 unique relevant eligible postings "
+                "remained after quality, relevance, and duplicate filters."
+            )
+            rationale = (
+                f"LOW confidence: all {retrieved} retrieved posting(s) were excluded by quality, "
+                "relevance, or duplicate checks."
+            )
         if total_api_matches is not None and total_api_matches > 0:
             detail += (
                 f" Provider reported {total_api_matches} total match(es), "
                 f"with {retrieved} retrieved before filtering."
             )
+        if search_errors:
+            detail += f" Recorded {len(search_errors)} search/provider error(s)."
         factors.append(
             ConfidenceFactor(
                 factor_name="Sample Size",
@@ -39,10 +58,7 @@ def assess_confidence(
         return ConfidenceAssessment(
             level="LOW",
             score=10 if retrieved > 0 else 0,
-            rationale=(
-                "LOW confidence: zero unique relevant eligible postings are available to support "
-                "market conclusions."
-            ),
+            rationale=rationale,
             factors=factors,
         )
 

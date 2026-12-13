@@ -379,7 +379,9 @@
 
       document.getElementById('statusMessage').textContent =
         data.error_message ||
-        `Retrieved ${data.retrieved_count} posting(s); eligible demand=${data.eligible_counts.demand || 0}, salary=${data.eligible_counts.salary || 0}, skills=${data.eligible_counts.skills || 0}.`;
+        ((data.warnings && data.warnings.length && (data.retrieved_count === 0 || (data.eligible_counts && data.eligible_counts.demand === 0)))
+          ? `Retrieved ${data.retrieved_count} posting(s); eligible demand=${data.eligible_counts.demand || 0}. ${data.warnings[0]}`
+          : `Retrieved ${data.retrieved_count} posting(s); eligible demand=${data.eligible_counts.demand || 0}, salary=${data.eligible_counts.salary || 0}, skills=${data.eligible_counts.skills || 0}.`);
 
       if (data.status === 'requires_clarification' && data.clarification_questions.length) {
         briefSec.classList.add('hidden');

@@ -34,6 +34,9 @@ class ToolCallExecutionResult(BaseModel):
     tool_calls_executed: list[dict[str, Any]] = Field(default_factory=list)
     postings: list[dict[str, Any]] = Field(default_factory=list)
     total_results_reported: int | None = None
+    retrieval_outcome: Literal["ok", "provider_zero_results", "provider_error", "no_tool_call"] = "ok"
+    empty_result_notes: list[str] = Field(default_factory=list)
+    last_query: dict[str, Any] | None = None
     warnings: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     messages_count: int = 0
@@ -99,6 +102,8 @@ class JobSearchToolExecutor:
 
         collected_postings: list[dict[str, Any]] = []
         total_reported: int | None = None
+        empty_result_notes: list[str] = []
+        last_query: dict[str, Any] | None = None
         executed_calls: list[dict[str, Any]] = []
         warnings: list[str] = []
         errors: list[str] = []
@@ -116,6 +121,9 @@ class JobSearchToolExecutor:
                     tool_calls_executed=executed_calls,
                     postings=collected_postings,
                     total_results_reported=total_reported,
+                    retrieval_outcome="provider_error",
+                    empty_result_notes=empty_result_notes,
+                    last_query=last_query,
                     warnings=warnings,
                     errors=errors,
                     messages_count=len(messages),
@@ -127,6 +135,17 @@ class JobSearchToolExecutor:
 
             tool_calls = list(getattr(ai_response, "tool_calls", None) or [])
             if not tool_calls:
+                if not executed_calls:
+                    errors.append(
+                        "LLM completed without invoking the search_jobs tool; no provider query was executed."
+                    )
+                    outcome: Literal["ok", "provider_zero_results", "provider_error", "no_tool_call"] = "no_tool_call"
+                elif collected_postings:
+                    outcome = "ok"
+                elif errors:
+                    outcome = "provider_error"
+                else:
+                    outcome = "provider_zero_results"
                 return ToolCallExecutionResult(
                     status="completed",
                     final_text=str(ai_response.content or ""),
@@ -134,6 +153,9 @@ class JobSearchToolExecutor:
                     tool_calls_executed=executed_calls,
                     postings=collected_postings,
                     total_results_reported=total_reported,
+                    retrieval_outcome=outcome,
+                    empty_result_notes=empty_result_notes,
+                    last_query=last_query,
                     warnings=warnings,
                     errors=errors,
                     messages_count=len(messages),
@@ -193,8 +215,19 @@ class JobSearchToolExecutor:
                     )
                     continue
 
+                if isinstance(tool_output, str):
+                    try:
+                        parsed_str = json.loads(tool_output)
+                        if isinstance(parsed_str, dict):
+                            tool_output = parsed_str
+                    except json.JSONDecodeError:
+                        pass
+
                 if isinstance(tool_output, dict):
                     tool_status = str(tool_output.get("status") or "ok")
+                    query_obj = tool_output.get("query")
+                    if isinstance(query_obj, dict):
+                        last_query = query_obj
                     postings = tool_output.get("postings")
                     if isinstance(postings, list):
                         collected_postings.extend(postings)
@@ -209,10 +242,18 @@ class JobSearchToolExecutor:
                         warnings.append(str(warn))
                     if tool_status == "error":
                         errors.append(str(tool_output.get("message") or "Tool returned error."))
+                    elif tool_status == "empty":
+                        msg = str(
+                            tool_output.get("message")
+                            or "Provider returned HTTP 200 with 0 matching postings."
+                        )
+                        empty_result_notes.append(msg)
                     serialized = json.dumps(tool_output, default=str)
                 else:
-                    tool_status = "ok"
-                    serialized = str(tool_output)
+                    tool_status = "error"
+                    err_msg = f"Unexpected non-object output from '{call_name}' tool."
+                    errors.append(err_msg)
+                    serialized = json.dumps({"status": "error", "message": err_msg})
 
                 executed_calls.append(
                     {"name": call_name, "args": raw_args, "status": tool_status}
@@ -235,6 +276,13 @@ class JobSearchToolExecutor:
             tool_calls_executed=executed_calls,
             postings=collected_postings,
             total_results_reported=total_reported,
+            retrieval_outcome=(
+                "ok"
+                if collected_postings
+                else ("provider_error" if errors else "provider_zero_results")
+            ),
+            empty_result_notes=empty_result_notes,
+            last_query=last_query,
             warnings=warnings,
             errors=errors,
             messages_count=len(messages),

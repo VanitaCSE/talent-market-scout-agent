@@ -61,6 +61,70 @@ def redact_sensitive_text(text: str, secrets: tuple[str, ...] = ()) -> str:
     return cleaned
 
 
+_REDUNDANT_COUNTRY_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "in",
+        "ind",
+        "india",
+        "us",
+        "usa",
+        "u.s.",
+        "u.s.a.",
+        "united states",
+        "united states of america",
+        "uk",
+        "gb",
+        "great britain",
+        "england",
+        "united kingdom",
+        "ca",
+        "canada",
+        "au",
+        "australia",
+        "de",
+        "germany",
+        "fr",
+        "france",
+        "sg",
+        "sgp",
+        "singapore",
+        "nl",
+        "netherlands",
+    }
+)
+
+_INDIA_CITY_BY_STATE_HINTS: dict[str, frozenset[str]] = {
+    "karnataka": frozenset({"bengaluru", "bangalore", "mysuru", "mysore", "mangaluru"}),
+    "maharashtra": frozenset({"mumbai", "pune", "nagpur", "thane", "navi mumbai"}),
+    "tamil nadu": frozenset({"chennai", "coimbatore", "madurai"}),
+    "telangana": frozenset({"hyderabad", "secunderabad", "warangal"}),
+    "haryana": frozenset({"gurugram", "gurgaon", "faridabad"}),
+    "uttar pradesh": frozenset({"noida", "greater noida", "lucknow", "kanpur"}),
+    "west bengal": frozenset({"kolkata", "calcutta"}),
+    "delhi": frozenset({"delhi", "new delhi"}),
+}
+
+
+def normalize_adzuna_where(location: str | None, country: str | None = None) -> str | None:
+    """Strip redundant country/remote suffixes when calling a country-scoped Adzuna endpoint."""
+    if not location:
+        return None
+    parts = [re.sub(r"\s+", " ", part.strip()) for part in location.split(",") if part.strip()]
+    while parts and parts[-1].lower() in _REDUNDANT_COUNTRY_SUFFIXES:
+        parts.pop()
+    if not parts:
+        return None
+    if len(parts) == 1 and parts[0].lower() in {"remote", "anywhere", "global", "work from home"}:
+        return None
+    cc = (country or "").strip().lower()
+    if cc == "in" and len(parts) == 2:
+        city_lower = parts[0].lower()
+        state_lower = parts[1].lower()
+        if city_lower in _INDIA_CITY_BY_STATE_HINTS.get(state_lower, frozenset()):
+            return parts[0]
+    return ", ".join(parts)
+
+
 class OutboundHttpRequestBudget:
     """Thread-safe counter enforcing a hard cap on outbound Adzuna HTTP GET attempts."""
 
@@ -179,8 +243,14 @@ class AdzunaJobProvider(JobProvider):
                 )
                 pages_fetched += 1
 
-                if total_results is None and isinstance(payload.get("count"), int):
-                    total_results = payload["count"]
+                raw_count = payload.get("count")
+                if total_results is None:
+                    if isinstance(raw_count, int) and not isinstance(raw_count, bool):
+                        total_results = raw_count
+                    elif isinstance(raw_count, float) and raw_count.is_integer():
+                        total_results = int(raw_count)
+                    elif isinstance(raw_count, str) and raw_count.strip().isdigit():
+                        total_results = int(raw_count.strip())
 
                 raw_results = payload.get("results")
                 if not isinstance(raw_results, list):
@@ -247,8 +317,9 @@ class AdzunaJobProvider(JobProvider):
             "what": query.query,
             "content-type": "application/json",
         }
-        if query.location:
-            params["where"] = query.location
+        where_param = normalize_adzuna_where(query.location, country)
+        if where_param:
+            params["where"] = where_param
         if query.days_back is not None:
             params["max_days_old"] = query.days_back
         if query.full_time_only:

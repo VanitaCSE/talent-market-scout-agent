@@ -16,7 +16,12 @@ from app.analytics.models import (
 
 ConfidenceLevel = Literal["LOW", "MODERATE", "HIGH"]
 InsightConfidenceTag = Literal["High", "Medium", "Low"]
-HiringOutlookRating = Literal["Favourable", "Competitive", "Hard to fill"]
+HiringOutlookRating = Literal[
+    "Favourable",
+    "Competitive",
+    "Hard to fill",
+    "Insufficient evidence",
+]
 NarrativeMode = Literal["deterministic_template", "groq_assisted", "deterministic_fallback"]
 
 

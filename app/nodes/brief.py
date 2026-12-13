@@ -91,6 +91,8 @@ def make_generate_brief_node(
                 retries=retries_used,
                 total_api_matches=meta.get("total_api_results"),
                 configured_result_cap=meta.get("configured_result_cap") or plan_dict.get("max_results"),
+                retrieval_outcome=meta.get("retrieval_outcome"),
+                retrieval_diagnostic=meta.get("retrieval_diagnostic"),
             )
             report_json = render_brief_json(brief)
             report_markdown = render_brief_markdown(brief)

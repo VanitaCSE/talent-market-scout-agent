@@ -52,8 +52,17 @@ def _source_label(result: ScoutRunResult, mode: Literal["offline", "live"]) -> t
     if mode == "offline" or "mock" in src or (meta or {}).get("is_synthetic_data"):
         return ("Mock offline provider data (synthetic, zero network calls)", True, raw_src)
     if "adzuna" in src or mode == "live":
+        outcome = str(result.checkpoint_metadata.get("retrieval_outcome") or "")
         if result.retrieved_count == 0:
-            return ("Real Adzuna API data (no postings returned)", False, raw_src)
+            if outcome in {"provider_error", "no_tool_call"} or result.search_errors:
+                return ("Real Adzuna API error (retrieval failed; no postings returned)", False, raw_src)
+            return ("Real Adzuna API data (HTTP 200: 0 matching postings returned)", False, raw_src)
+        if result.eligible_counts.get("demand", 0) == 0:
+            return (
+                f"Real Adzuna API data ({result.retrieved_count} retrieved; 0 retained after quality/relevance filters)",
+                False,
+                raw_src,
+            )
         return ("Real Adzuna API data", False, raw_src)
     return ("Offline", True, raw_src)
 
@@ -70,6 +79,12 @@ def _to_run_response(
         err_msg = "Maximum clarification rounds reached before request was clear."
     elif status == "failed" and result.search_errors:
         err_msg = result.search_errors[0]
+
+    warnings_list = list(result.search_errors)
+    diag = result.checkpoint_metadata.get("retrieval_diagnostic")
+    if isinstance(diag, str) and diag and diag not in warnings_list:
+        if result.retrieved_count == 0 or result.eligible_counts.get("demand", 0) == 0:
+            warnings_list.append(diag)
 
     return RunStateResponse(
         thread_id=result.thread_id,
@@ -93,7 +108,7 @@ def _to_run_response(
         talent_market_brief=result.talent_market_brief,
         has_json_report=bool(result.report_json),
         has_markdown_report=bool(result.report_markdown),
-        warnings=result.search_errors,
+        warnings=warnings_list,
         error_message=err_msg,
     )
 

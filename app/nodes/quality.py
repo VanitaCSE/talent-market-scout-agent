@@ -65,6 +65,13 @@ def deduplicate_and_quality(state: ScoutState) -> dict[str, Any]:
     meta = dict(state.get("checkpoint_metadata") or {})
     meta["updated_at"] = datetime.now(timezone.utc).isoformat()
     meta["last_node"] = "deduplicate_and_quality"
+    if report.total_assessed > 0 and report.eligible_for_demand == 0:
+        meta["retrieval_outcome"] = "all_filtered_out"
+        meta["retrieval_diagnostic"] = (
+            f"Retrieved {report.total_assessed} posting(s), but 0 remained eligible "
+            f"(duplicates={report.duplicate_count}, high_risk={report.high_risk_or_review_count}, "
+            f"stale={report.stale_count}, irrelevant={report.irrelevant_count})."
+        )
 
     return {
         "deduplicated_postings": deduplicated,

@@ -66,7 +66,10 @@ def make_fetch_postings_node(
 
         new_serialized: list[dict[str, Any]] = []
         new_errors: list[str] = []
+        diagnostic_notes: list[str] = []
         total_reported: int | None = None
+        executed_query_info: dict[str, Any] | None = None
+        retrieval_outcome = "ok"
 
         if active_mode == "llm_tool_calling":
             executor = JobSearchToolExecutor(
@@ -96,6 +99,7 @@ def make_fetch_postings_node(
                 force_first_tool_call=True,
             )
             new_serialized.extend(exec_result.postings)
+            executed_query_info = exec_result.last_query
             if exec_result.total_results_reported is not None:
                 total_reported = (
                     max(total_reported, exec_result.total_results_reported)
@@ -106,6 +110,9 @@ def make_fetch_postings_node(
                 new_errors.append(f"[attempt {attempt}][llm_tool_calling] {err}")
             for warn in exec_result.warnings:
                 new_errors.append(f"[attempt {attempt}][llm_tool_calling] {warn}")
+            diagnostic_notes.extend(exec_result.empty_result_notes)
+            if not new_serialized:
+                retrieval_outcome = exec_result.retrieval_outcome
         else:
             for variant in title_variants:
                 query_text = (
@@ -123,6 +130,13 @@ def make_fetch_postings_node(
                     full_time_only=("full_time" in employment_type),
                     permanent_only=("permanent" in employment_type),
                 )
+                executed_query_info = {
+                    "query": query_text,
+                    "location": location,
+                    "country": country,
+                    "days_back": days_back,
+                    "results_per_page": max_results,
+                }
                 try:
                     result = _run_coro_sync(lambda q=search_query: active_provider.search(q))
                     if result.total_results is not None:
@@ -140,6 +154,8 @@ def make_fetch_postings_node(
                     new_errors.append(
                         f"[attempt {attempt}] Provider '{active_provider.provider_name}' failed for query '{variant}': {exc}"
                     )
+            if not new_serialized:
+                retrieval_outcome = "provider_error" if new_errors else "provider_zero_results"
 
         now_iso = datetime.now(timezone.utc).isoformat()
         meta["updated_at"] = now_iso
@@ -150,13 +166,32 @@ def make_fetch_postings_node(
             getattr(active_provider, "outbound_http_requests_count", 0)
         )
         meta["configured_result_cap"] = max_results
+        meta["retrieval_outcome"] = retrieval_outcome
+        if executed_query_info:
+            meta["executed_provider_query"] = {
+                k: executed_query_info.get(k)
+                for k in ("query", "location", "country", "days_back", "results_per_page")
+                if k in executed_query_info
+            }
+        if diagnostic_notes:
+            meta["retrieval_diagnostic"] = diagnostic_notes[-1]
+        elif retrieval_outcome == "provider_zero_results":
+            meta["retrieval_diagnostic"] = (
+                f"Provider '{active_provider.provider_name}' returned 0 matching postings "
+                f"for the executed query constraints."
+            )
+        elif retrieval_outcome in {"provider_error", "no_tool_call"} and new_errors:
+            meta["retrieval_diagnostic"] = new_errors[-1]
         if total_reported is not None:
             meta["total_api_results"] = total_reported
 
         note = (
             f"Fetch attempt {attempt} (mode={active_mode}) via '{active_provider.provider_name}' "
-            f"returned {len(new_serialized)} posting(s) across {len(title_variants)} query variant(s)."
+            f"returned {len(new_serialized)} posting(s) across {len(title_variants)} query variant(s) "
+            f"(outcome={retrieval_outcome})."
         )
+        if diagnostic_notes and not new_serialized:
+            note += f" Detail: {diagnostic_notes[-1]}"
         if new_errors:
             note += f" Recorded {len(new_errors)} provider/tool error or warning(s)."
 
