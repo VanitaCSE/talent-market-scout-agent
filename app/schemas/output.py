@@ -30,8 +30,12 @@ class ReportMetadata(BaseModel):
     work_mode: str | None = None
     data_source: str
     is_synthetic_data: bool = False
+    total_api_matches: int | None = None
     total_retrieved_postings: int = 0
     unique_eligible_postings: int = 0
+    relevant_retained_postings: int | None = None
+    configured_result_cap: int | None = None
+    retrieval_coverage_note: str = ""
     analytics_reference_time: datetime
     narrative_mode: NarrativeMode = "deterministic_template"
     narrative_fallback_reason: str | None = None
@@ -161,6 +165,7 @@ class DataQualityAndConfidenceSection(BaseModel):
     duplicate_exclusions: int = 0
     high_risk_and_review_exclusions: int = 0
     stale_exclusions: int = 0
+    irrelevant_exclusions: int = 0
     missing_salary_count: int = 0
     missing_salary_pct: float = 0.0
     missing_employer_postings: int = 0
@@ -225,6 +230,11 @@ class RunNotesSection(BaseModel):
     search_assumptions: list[str] = Field(default_factory=list)
     raw_posting_count: int = 0
     deduplicated_count: int = 0
+    relevant_retained_count: int | None = None
+    irrelevant_excluded_count: int = 0
+    total_api_matches: int | None = None
+    configured_result_cap: int | None = None
+    retrieval_coverage_note: str = ""
     retries: int = 0
     limitations: list[str] = Field(default_factory=list)
     execution_trace: list[str] = Field(default_factory=list)

@@ -33,6 +33,7 @@ class ToolCallExecutionResult(BaseModel):
     rounds_executed: int = 0
     tool_calls_executed: list[dict[str, Any]] = Field(default_factory=list)
     postings: list[dict[str, Any]] = Field(default_factory=list)
+    total_results_reported: int | None = None
     warnings: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     messages_count: int = 0
@@ -97,6 +98,7 @@ class JobSearchToolExecutor:
         ]
 
         collected_postings: list[dict[str, Any]] = []
+        total_reported: int | None = None
         executed_calls: list[dict[str, Any]] = []
         warnings: list[str] = []
         errors: list[str] = []
@@ -113,6 +115,7 @@ class JobSearchToolExecutor:
                     rounds_executed=round_idx,
                     tool_calls_executed=executed_calls,
                     postings=collected_postings,
+                    total_results_reported=total_reported,
                     warnings=warnings,
                     errors=errors,
                     messages_count=len(messages),
@@ -130,6 +133,7 @@ class JobSearchToolExecutor:
                     rounds_executed=round_idx,
                     tool_calls_executed=executed_calls,
                     postings=collected_postings,
+                    total_results_reported=total_reported,
                     warnings=warnings,
                     errors=errors,
                     messages_count=len(messages),
@@ -194,6 +198,13 @@ class JobSearchToolExecutor:
                     postings = tool_output.get("postings")
                     if isinstance(postings, list):
                         collected_postings.extend(postings)
+                    raw_total = tool_output.get("total_results")
+                    if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+                        total_reported = (
+                            max(total_reported, raw_total)
+                            if total_reported is not None
+                            else raw_total
+                        )
                     for warn in tool_output.get("warnings") or []:
                         warnings.append(str(warn))
                     if tool_status == "error":
@@ -223,6 +234,7 @@ class JobSearchToolExecutor:
             rounds_executed=self._max_rounds,
             tool_calls_executed=executed_calls,
             postings=collected_postings,
+            total_results_reported=total_reported,
             warnings=warnings,
             errors=errors,
             messages_count=len(messages),

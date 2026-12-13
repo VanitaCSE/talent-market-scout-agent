@@ -57,11 +57,22 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
             f"| Requested Location | {_escape_md(meta.requested_location)} |",
             f"| Work Mode | {_escape_md(meta.work_mode or 'Unspecified')} |",
             f"| Data Source | `{_escape_md(meta.data_source)}` |",
+            f"| Provider Total Matches | {meta.total_api_matches if meta.total_api_matches is not None else 'Unavailable (not supplied by provider)'} |",
             f"| Retrieved Postings | {meta.total_retrieved_postings} |",
-            f"| Unique Eligible Postings | {meta.unique_eligible_postings} |",
+            f"| Unique Eligible (Relevant) Postings | {meta.unique_eligible_postings} |",
+            *(
+                [f"| Configured Retrieval Cap | {meta.configured_result_cap} |"]
+                if meta.configured_result_cap is not None
+                else []
+            ),
             f"| Analytics Reference Time (UTC) | `{meta.analytics_reference_time.isoformat()}` |",
             f"| Narrative Mode | `{meta.narrative_mode}` |",
             "",
+            *(
+                [f"> **Retrieval Coverage:** {meta.retrieval_coverage_note}", ""]
+                if meta.retrieval_coverage_note
+                else []
+            ),
             "## 1. Executive Summary",
             "",
             exec_sum.summary or exec_sum.request_overview,
@@ -267,6 +278,7 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
             f"- **Duplicate postings excluded:** {dq.duplicate_exclusions}",
             f"- **High-risk / review-required postings excluded:** {dq.high_risk_and_review_exclusions}",
             f"- **Stale postings excluded from active demand:** {dq.stale_exclusions}",
+            f"- **Off-role / location-mismatched postings excluded:** {dq.irrelevant_exclusions}",
             f"- **Missing or ineligible salary:** {dq.missing_salary_count} ({dq.missing_salary_pct:.1f}%)",
             f"- **Missing employer names:** {dq.missing_employer_postings}",
             f"- **Missing publication dates:** {dq.missing_publication_dates}",
@@ -326,8 +338,21 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
             "",
             "## 10. Run Notes & Audit Trail",
             "",
+            f"- **Provider Total Matches:** {rn.total_api_matches if rn.total_api_matches is not None else 'Unavailable'}",
             f"- **Raw Retrieved Postings:** {rn.raw_posting_count}",
             f"- **Deduplicated Postings:** {rn.deduplicated_count}",
+            f"- **Relevant Retained Postings:** {rn.relevant_retained_count if rn.relevant_retained_count is not None else meta.unique_eligible_postings}",
+            f"- **Irrelevant Excluded Postings:** {rn.irrelevant_excluded_count}",
+            *(
+                [f"- **Configured Retrieval Cap:** {rn.configured_result_cap}"]
+                if rn.configured_result_cap is not None
+                else []
+            ),
+            *(
+                [f"- **Retrieval Coverage:** {rn.retrieval_coverage_note}"]
+                if rn.retrieval_coverage_note
+                else []
+            ),
             f"- **Search Broadening Retries:** {rn.retries}",
             f"- **Clarifying Questions Asked:** {len(rn.clarifying_questions)}",
             f"- **Clarification Answer Rounds:** {len(rn.user_answers)}",

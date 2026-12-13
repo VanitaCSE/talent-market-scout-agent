@@ -2,20 +2,20 @@
 
 A human-in-the-loop **LangGraph + LangChain** AI agent that transforms a hiring request into an evidence-backed talent market brief using real job postings.
 
-> **Project Phase:** Prompt 9 Ready (Deployment Files Created — Not Yet Deployed to Render). Adds the **FastAPI Web Interface** (`app/web/app.py`), **Deployment-Safe Checkpointing** (`PostgresSaver` when `DATABASE_URL` is set, `MemorySaver` fallback locally), **Public Live-Quota Guards** (`APP_ALLOW_LIVE=false` default, `PUBLIC_LIVE_MAX_RESULTS=10`, sliding-window rate limiter), **Assessment Hiring Outlook** (`Favourable` / `Competitive` / `Hard to fill`), reproducible **`samples/clear_data_analyst/`** and **`samples/ambiguous_engineer_texas/`** deliverables, and **`render.yaml`**. Builds on Prompt 8 CLI and Prompt 5D's live-verified Groq + Adzuna + LangGraph tool calling.
+> **Status:** Complete & Deployed on Render — Live Web App at [talent-market-scout-agent-8hcy.onrender.com](https://talent-market-scout-agent-8hcy.onrender.com/). Includes the **FastAPI Web Interface** (`app/web/app.py`), **LangGraph HITL Workflow** (`interrupt()` / `Command(resume=...)`), **Groq Tool Calling** (`@tool("search_jobs")` -> `AdzunaJobProvider`), **Single-HTTP-Request Production Guard** (`LIVE_ENFORCE_SINGLE_HTTP_REQUEST`), **Post-Fetch Role & Location Relevance Filtering** (`app/quality/relevance_checks.py`), **Retrieval Coverage & Calibrated Confidence** (`app/briefing/`), **Country/Currency Handling & Responsive Mobile UI**, and reproducible **`samples/`** deliverables.
 
-## Implemented Capabilities (Prompts 1–9)
+## Implemented Capabilities
 
-1. **Typed Configuration & Secret Safety (`app/config/settings.py`)** — `pydantic-settings` configuration supporting `ADZUNA_*`, `LLM_PROVIDER=groq` (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_BASE_URL`), `DATABASE_URL` (`SecretStr`), `APP_ALLOW_LIVE=false`, `PUBLIC_LIVE_MAX_RESULTS=10`, and optional Gemini/OpenAI keys.
+1. **Typed Configuration & Secret Safety (`app/config/settings.py`)** — `pydantic-settings` configuration supporting `ADZUNA_*`, `LLM_PROVIDER=groq` (`GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_BASE_URL`), `DATABASE_URL` (`SecretStr`), `APP_ALLOW_LIVE` (`false` by default in code/.env.example), `PUBLIC_LIVE_MAX_RESULTS`, `LIVE_ENFORCE_SINGLE_HTTP_REQUEST`, and optional Gemini/OpenAI keys.
 2. **Normalized Job Schema (`app/schemas/job.py`)** — Pydantic `JobPosting` preserving `source`, `source_job_id`, raw audit fields, and separating `salary_is_predicted` from `salary_is_disclosed`.
-3. **Multi-Provider Interface & Adzuna Client (`app/services/job_providers/`)** — `JobProvider` ABC and async `AdzunaJobProvider` with pagination, timeouts, fail-fast auth errors, bounded backoff, and secret redaction.
-4. **Job Quality, Duplicate & Trust Engine (`app/quality/`)** — Provenance, offline URL checks, content/salary/freshness validation, cross-provider duplicate clustering, transparent risk scoring, and per-metric `AnalysisEligibility`.
-5. **LangGraph Orchestration & Checkpointing (`app/graph/`, `app/nodes/`, `app/runner.py`)** — `StateGraph` with `CheckpointerManager` (`PostgresSaver` / `MemorySaver`), `thread_id`-scoped `interrupt()` / `Command(resume=...)`, constraint-preserving `SearchPlan`, bounded retries (`<= 2`), `analyse_market`, and `generate_brief`.
+3. **Multi-Provider Interface & Adzuna Client (`app/services/job_providers/`)** — `JobProvider` ABC and async `AdzunaJobProvider` with pagination, timeouts, fail-fast auth errors, bounded backoff, HTTP-client single-request enforcement, and secret redaction.
+4. **Job Quality, Relevance, Duplicate & Trust Engine (`app/quality/`)** — Provenance, offline URL checks, content/salary/freshness validation, conservative post-fetch role and location relevance filtering (`relevance_checks.py`), cross-provider duplicate clustering, transparent risk scoring, and separate per-metric `AnalysisEligibility` (demand, salary, skills).
+5. **LangGraph Orchestration & Checkpointing (`app/graph/`, `app/nodes/`, `app/runner.py`)** — `StateGraph` with `CheckpointerManager` (`PostgresSaver` when `DATABASE_URL` is configured, `MemorySaver` in-memory fallback locally/on free-tier Render), `thread_id`-scoped `interrupt()` / `Command(resume=...)`, constraint-preserving `SearchPlan`, bounded retries (`<= 2`), `analyse_market`, and `generate_brief`.
 6. **LangChain `@tool` & Multi-Provider Model Binding (`app/tools/jobs_search.py`, `app/services/llm/`)** — `@tool("search_jobs")` with `SearchJobsInput`, `bind_jobs_tools()` calling `model.bind_tools(tools)` for Groq (default), Gemini, or OpenAI, bounded `JobSearchToolExecutor`, and `fetch_execution_mode` (`direct_provider` | `llm_tool_calling`).
 7. **Deterministic Market Analytics Engine (`app/analytics/`)** — LLM-independent Python calculations for demand, currency/period-isolated salary statistics, word-boundary skill extraction (`DEFAULT_SKILL_CATALOG`), conservative employer concentration, timezone-aware recency buckets, and chunked 200+ posting aggregation producing `MarketAnalyticsResult`.
-8. **Talent Market Brief, Hiring Outlook & Rendering (`app/briefing/`, `app/schemas/output.py`, `app/services/report_renderer.py`)** — Pydantic `TalentMarketBrief`, `HiringOutlookSection` (`Favourable` / `Competitive` / `Hard to fill`), rule-based `LOW`/`MODERATE`/`HIGH` confidence rubric, evidence traceability IDs, optional validated Groq narrative prose with deterministic fallback, and JSON + Markdown renderers.
+8. **Talent Market Brief, Retrieval Coverage & Rendering (`app/briefing/`, `app/schemas/output.py`, `app/services/report_renderer.py`)** — Pydantic `TalentMarketBrief`, calibrated `LOW`/`MODERATE`/`HIGH` confidence rubric (small-sample caps, missing salary, API coverage), `HiringOutlookSection` (`Favourable` / `Competitive` / `Hard to fill`), explicit retrieval-coverage tracking (provider total matches vs. retrieved vs. relevant retained), evidence traceability IDs, optional validated Groq narrative prose with deterministic fallback, and consistent JSON + Markdown renderers.
 9. **Unified CLI, Offline/Live Modes & Safe Report Export (`app/__main__.py`, `app/cli/`)** — `python -m app` (`check`, `run`, `sample`, `samples`), interactive HITL terminal pause/resume, strict offline mock vs. explicit live opt-in, collision-safe UTF-8 export into `outputs/reports/`, and structured exit codes.
-10. **FastAPI Web Interface & Render Config (`app/web/`, `render.yaml`)** — Responsive browser UI (`/`), `/health` & `/api/health` readiness probes, `/api/runs`, `/api/runs/{thread_id}/resume`, JSON/Markdown downloads, live API guards, and Render service Blueprint.
+10. **FastAPI Web Interface & Render Deployment (`app/web/`, `render.yaml`)** — Responsive browser UI (`/`), `/health` & `/api/health` readiness probes, `/api/runs`, `/api/runs/{thread_id}/resume`, explicit country & currency selection, JSON/Markdown downloads, live API safety guards, and Render web service Blueprint.
 
 ## Repository Structure
 
@@ -61,9 +61,10 @@ render.yaml       # Render Python web service Blueprint (`uvicorn app.web.app:ap
 
 ## Setup & Testing
 
-### Offline vs. Live Web Execution
-- **Offline mode (safe default everywhere, including Render):** `APP_ALLOW_LIVE` defaults to `false`. The CLI (`python -m app run ...`) and Web UI (`http://127.0.0.1:8000`) use `OfflineMockJobProvider` with zero network calls and clearly label reports `Mock offline provider data` (`is_synthetic_data: true`).
-- **Live web mode (local opt-in):** Add `APP_ALLOW_LIVE=true` in local `.env` together with `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `LLM_PROVIDER=groq`, `GROQ_API_KEY`, and `GROQ_MODEL=openai/gpt-oss-120b`. Selecting **Live Mode** in the browser invokes Groq tool calling (`@tool search_jobs` -> `AdzunaJobProvider`), bounded by `PUBLIC_LIVE_MAX_RESULTS=10` and a sliding-window rate limiter, and marks reports `Real Adzuna API data` (`is_synthetic_data: false`). Render keeps `APP_ALLOW_LIVE=false` by default in `render.yaml` to prevent public quota exhaustion.
+### Offline vs. Live Web Execution & Operational Safeguards
+- **Offline mode (safe default everywhere):** `APP_ALLOW_LIVE` defaults to `false`. The CLI (`python -m app run ...`) and Web UI (`Offline Mode`) use `OfflineMockJobProvider` with zero network calls and clearly label reports `Mock offline provider data` (`is_synthetic_data: true`).
+- **Live mode & single-request guard:** When `APP_ALLOW_LIVE=true` and `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `LLM_PROVIDER=groq`, `GROQ_API_KEY`, and `GROQ_MODEL` are configured in `.env` (locally) or Render secret environment variables, selecting **Live Mode** invokes Groq tool calling (`@tool search_jobs` -> `AdzunaJobProvider`), bounded by `PUBLIC_LIVE_MAX_RESULTS` (set to `5` for public Render), a sliding-window rate limiter, and `LIVE_ENFORCE_SINGLE_HTTP_REQUEST=true` (hard cap of at most 1 outbound Adzuna HTTP GET per run at the HTTP-client boundary, stopping retries/pagination/broadening). Reports are marked `Real Adzuna API data` (`is_synthetic_data: false`).
+- **Checkpointing & Render free-tier note:** When `DATABASE_URL` is unset, `CheckpointerManager` uses `MemorySaver` in-memory checkpoints. On Render free-tier deployments without external PostgreSQL, service restarts or cold sleep clear in-memory `thread_id` state, so paused HITL runs should be resumed in the same live instance session.
 
 ```powershell
 # In local .env (never commit .env):
@@ -72,14 +73,17 @@ render.yaml       # Render Python web service Blueprint (`uvicorn app.web.app:ap
 # LLM_PROVIDER=groq
 # GROQ_API_KEY=<your Groq API key>
 # GROQ_MODEL=openai/gpt-oss-120b
-# APP_ALLOW_LIVE=true   # local opt-in only; leave false on public Render deploys
+# APP_ALLOW_LIVE=false                 # set true locally only when running controlled live tests
+# PUBLIC_LIVE_MAX_RESULTS=5
+# LIVE_ENFORCE_SINGLE_HTTP_REQUEST=true
 
+python -m compileall -q app tests scripts
+python -m pytest -q
 python -m app --help
 python -m app check
 python -m app run --role "Data Analyst" --location "Bengaluru" --country "in" --output-dir outputs/reports
 python -m app samples
 uvicorn app.web.app:app --reload --port 8000
-python -m pytest -v
 python scripts/check_env.py
 python scripts/run_agent.py
 python scripts/demo_analytics.py

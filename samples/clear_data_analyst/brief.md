@@ -8,15 +8,19 @@
 | Field | Value |
 | :--- | :--- |
 | Report Version | `1.0.0` |
-| Generated At (UTC) | `2026-12-13T11:06:01.555920+00:00` |
+| Generated At (UTC) | `2026-12-13T15:23:05.422914+00:00` |
 | Requested Role | Data Analyst |
 | Requested Location | Bengaluru, India |
 | Work Mode | hybrid |
 | Data Source | `mock_offline_provider` |
+| Provider Total Matches | 12 |
 | Retrieved Postings | 12 |
-| Unique Eligible Postings | 12 |
-| Analytics Reference Time (UTC) | `2026-12-13T11:06:01.544313+00:00` |
+| Unique Eligible (Relevant) Postings | 12 |
+| Configured Retrieval Cap | 50 |
+| Analytics Reference Time (UTC) | `2026-12-13T15:23:05.406517+00:00` |
 | Narrative Mode | `deterministic_template` |
+
+> **Retrieval Coverage:** Provider reported 12 total matching posting(s); retrieved 12 posting(s), and retained 12 unique relevant posting(s).
 
 ## 1. Executive Summary
 
@@ -30,7 +34,7 @@ Talent market brief [SYNTHETIC FIXTURES] for 'Data Analyst' in 'Bengaluru, India
 
 **Key Data Limitations:**
 
-- Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage.
+- Moderate sample size (12 unique relevant posting(s)); 25+ recommended for high coverage.
 - Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.
 - 2 demand-eligible posting(s) had missing/unknown employer names.
 
@@ -140,12 +144,12 @@ Observed 4 distinct named employer(s) and 2 posting(s) with unknown employer nam
 
 *Status: `available`*
 
-7 unique posting(s) appeared within 7 days and 12 within 30 days; 0 were older than 30 days, 0 lacked dates, and 0 were future-dated.
+6 unique posting(s) appeared within 7 days and 12 within 30 days; 0 were older than 30 days, 0 lacked dates, and 0 were future-dated.
 
 | Recency Bucket | Unique Postings |
 | :--- | ---: |
-| Within last 7 days | 7 |
-| Days 8 to 30 | 5 |
+| Within last 7 days | 6 |
+| Days 8 to 30 | 6 |
 | Within last 30 days (total) | 12 |
 | Older than 30 days | 0 |
 | Missing publication date | 0 |
@@ -155,22 +159,24 @@ Observed 4 distinct named employer(s) and 2 posting(s) with unknown employer nam
 
 **Confidence Level:** `MODERATE` (Coverage Index: `65/100`)
 
-MODERATE evidence confidence (score 65/100) based on 12 unique eligible posting(s), 9 disclosed salary record(s), and 0 excluded duplicate/high-risk posting(s).
+MODERATE evidence confidence (score 65/100) based on 12 unique relevant eligible posting(s) from 12 retrieved out of 12 provider match(es), 9 disclosed salary record(s), and 0 excluded duplicate/high-risk/irrelevant posting(s).
 
 *Rule-based evidence-coverage assessment reflecting sample size, disclosure, and quality exclusions (not a statistically validated market prediction).*
 
 | Confidence Factor | Status | Detail |
 | :--- | :--- | :--- |
-| Sample Size | `caution` | Moderate sample of 12 unique eligible posting(s) (25+ recommended for HIGH coverage). |
+| Sample Size | `caution` | Moderate sample of 12 unique relevant posting(s) from 12 retrieved (25+ recommended for HIGH coverage). |
 | Salary Coverage | `favorable` | 75.0% of eligible postings disclose valid salary (9 posting(s)). |
-| Data Quality & Completeness | `favorable` | Duplicates excluded=0, high-risk/review excluded=0, missing employer=2. |
+| Data Quality & Completeness | `favorable` | Duplicates excluded=0, high-risk/review excluded=0, irrelevant excluded=0, missing employer=2. |
 | Source & Collection | `caution` | Synthetic deterministic fixture dataset (demonstration only, not live job market data). |
+| Retrieval Coverage | `favorable` | Retrieved 12 of 12 provider-reported matching posting(s) (configured retrieval cap: 50). |
 
 ### Quality Exclusions & Completeness
 
 - **Duplicate postings excluded:** 0
 - **High-risk / review-required postings excluded:** 0
 - **Stale postings excluded from active demand:** 0
+- **Off-role / location-mismatched postings excluded:** 0
 - **Missing or ineligible salary:** 3 (25.0%)
 - **Missing employer names:** 2
 - **Missing publication dates:** 0
@@ -229,14 +235,19 @@ MODERATE evidence confidence (score 65/100) based on 12 unique eligible posting(
 
 **Sample, Source & Collection Limitations:**
 
-- Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage.
+- Moderate sample size (12 unique relevant posting(s)); 25+ recommended for high coverage.
 - Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.
 - 2 demand-eligible posting(s) had missing/unknown employer names.
 
 ## 10. Run Notes & Audit Trail
 
+- **Provider Total Matches:** 12
 - **Raw Retrieved Postings:** 12
 - **Deduplicated Postings:** 12
+- **Relevant Retained Postings:** 12
+- **Irrelevant Excluded Postings:** 0
+- **Configured Retrieval Cap:** 50
+- **Retrieval Coverage:** Provider reported 12 total matching posting(s); retrieved 12 posting(s), and retained 12 unique relevant posting(s).
 - **Search Broadening Retries:** 0
 - **Clarifying Questions Asked:** 0
 - **Clarification Answer Rounds:** 0

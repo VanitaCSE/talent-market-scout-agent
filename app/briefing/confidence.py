@@ -8,11 +8,14 @@ def assess_confidence(
     analytics: MarketAnalyticsResult,
     is_synthetic_data: bool = False,
     search_errors: list[str] | None = None,
+    total_api_matches: int | None = None,
+    configured_result_cap: int | None = None,
 ) -> ConfidenceAssessment:
     """Compute LOW / MODERATE / HIGH evidence confidence from observed analytics metrics.
 
-    Small samples (< 5 eligible postings) are always capped at LOW confidence,
-    and samples under 25 eligible postings cannot reach HIGH confidence.
+    Small samples (<= 5 relevant eligible postings) and small zero-salary samples (< 10)
+    are capped at LOW confidence; samples under 25 eligible postings or with partial API
+    coverage cannot reach HIGH confidence.
     """
     counts = analytics.counts
     eligible = counts.eligible_for_demand
@@ -20,18 +23,24 @@ def assess_confidence(
     factors: list[ConfidenceFactor] = []
 
     if eligible == 0:
+        detail = "Zero unique relevant eligible postings remain after quality, relevance, and duplicate filters."
+        if total_api_matches is not None and total_api_matches > 0:
+            detail += (
+                f" Provider reported {total_api_matches} total match(es), "
+                f"with {retrieved} retrieved before filtering."
+            )
         factors.append(
             ConfidenceFactor(
                 factor_name="Sample Size",
                 status="limiting",
-                detail="Zero unique eligible postings remain after quality/duplicate filters.",
+                detail=detail,
             )
         )
         return ConfidenceAssessment(
             level="LOW",
             score=10 if retrieved > 0 else 0,
             rationale=(
-                "LOW confidence: zero unique eligible postings are available to support "
+                "LOW confidence: zero unique relevant eligible postings are available to support "
                 "market conclusions."
             ),
             factors=factors,
@@ -40,17 +49,17 @@ def assess_confidence(
     score = 100
     max_level: ConfidenceLevel = "HIGH"
 
-    # 1. Eligible posting volume gate
-    if eligible < 5:
-        score -= 45
+    # 1. Relevant eligible posting volume gate
+    if eligible <= 5:
+        score -= 40
         max_level = "LOW"
         factors.append(
             ConfidenceFactor(
                 factor_name="Sample Size",
                 status="limiting",
                 detail=(
-                    f"Only {eligible} unique eligible posting(s); small samples (< 5) "
-                    "cannot support HIGH or MODERATE market confidence."
+                    f"Only {eligible} unique relevant posting(s) retained out of {retrieved} retrieved; "
+                    "small samples (<= 5) cannot support HIGH or MODERATE market confidence."
                 ),
             )
         )
@@ -58,12 +67,14 @@ def assess_confidence(
         score -= 20
         if max_level == "HIGH":
             max_level = "MODERATE"
+        if eligible < 10 and analytics.salary.disclosed_count == 0:
+            max_level = "LOW"
         factors.append(
             ConfidenceFactor(
                 factor_name="Sample Size",
                 status="caution",
                 detail=(
-                    f"Moderate sample of {eligible} unique eligible posting(s) "
+                    f"Moderate sample of {eligible} unique relevant posting(s) from {retrieved} retrieved "
                     "(25+ recommended for HIGH coverage)."
                 ),
             )
@@ -73,21 +84,21 @@ def assess_confidence(
             ConfidenceFactor(
                 factor_name="Sample Size",
                 status="favorable",
-                detail=f"{eligible} unique eligible postings provide broad directional coverage.",
+                detail=f"{eligible} unique relevant eligible postings provide broad directional coverage.",
             )
         )
 
     # 2. Salary disclosure coverage
     missing_sal_pct = analytics.salary.missing_salary_pct
     if analytics.salary.disclosed_count == 0:
-        score -= 20
+        score -= 25
         if max_level == "HIGH":
             max_level = "MODERATE"
         factors.append(
             ConfidenceFactor(
                 factor_name="Salary Coverage",
                 status="limiting",
-                detail="0 postings disclosed valid employer-stated compensation.",
+                detail="0 relevant postings disclosed valid employer-stated compensation.",
             )
         )
     elif missing_sal_pct > 60.0:
@@ -117,7 +128,11 @@ def assess_confidence(
 
     # 3. Missing employer / missing date / exclusion share
     missing_emp_pct = (analytics.employers.unknown_employer_postings / eligible) * 100.0
-    excluded_total = counts.duplicate_excluded + counts.high_risk_or_review_excluded
+    excluded_total = (
+        counts.duplicate_excluded
+        + counts.high_risk_or_review_excluded
+        + counts.irrelevant_excluded
+    )
     exclusion_pct = (excluded_total / retrieved) * 100.0 if retrieved > 0 else 0.0
     missing_dates = analytics.recency.missing_date + analytics.recency.future_dated
 
@@ -130,8 +145,9 @@ def assess_confidence(
                 factor_name="Data Quality & Completeness",
                 status="caution",
                 detail=(
-                    f"Missing employer={missing_emp_pct:.1f}%, excluded={excluded_total}/{retrieved}, "
-                    f"missing/future dates={missing_dates}."
+                    f"Missing employer={missing_emp_pct:.1f}%, excluded={excluded_total}/{retrieved} "
+                    f"(dup={counts.duplicate_excluded}, risk={counts.high_risk_or_review_excluded}, "
+                    f"irrelevant={counts.irrelevant_excluded}), missing/future dates={missing_dates}."
                 ),
             )
         )
@@ -143,6 +159,7 @@ def assess_confidence(
                 detail=(
                     f"Duplicates excluded={counts.duplicate_excluded}, "
                     f"high-risk/review excluded={counts.high_risk_or_review_excluded}, "
+                    f"irrelevant excluded={counts.irrelevant_excluded}, "
                     f"missing employer={analytics.employers.unknown_employer_postings}."
                 ),
             )
@@ -180,6 +197,52 @@ def assess_confidence(
             )
         )
 
+    # 5. Retrieval coverage vs wider provider pool
+    if total_api_matches is not None and total_api_matches > 0:
+        cap_note = (
+            f" (configured retrieval cap: {configured_result_cap})"
+            if configured_result_cap is not None
+            else ""
+        )
+        coverage_ratio = retrieved / total_api_matches
+        if total_api_matches > retrieved and (
+            coverage_ratio <= 0.25 or (retrieved <= 10 and total_api_matches >= 25)
+        ):
+            score -= 10 if coverage_ratio <= 0.10 else 5
+            if max_level == "HIGH":
+                max_level = "MODERATE"
+            factors.append(
+                ConfidenceFactor(
+                    factor_name="Retrieval Coverage",
+                    status="limiting",
+                    detail=(
+                        f"Analyzed {eligible} relevant posting(s) from {retrieved} retrieved, out of "
+                        f"{total_api_matches} total matching posting(s) reported by provider{cap_note}."
+                    ),
+                )
+            )
+        else:
+            factors.append(
+                ConfidenceFactor(
+                    factor_name="Retrieval Coverage",
+                    status="favorable" if coverage_ratio >= 0.75 else "caution",
+                    detail=(
+                        f"Retrieved {retrieved} of {total_api_matches} provider-reported matching posting(s){cap_note}."
+                    ),
+                )
+            )
+    elif configured_result_cap is not None and retrieved >= configured_result_cap:
+        factors.append(
+            ConfidenceFactor(
+                factor_name="Retrieval Coverage",
+                status="caution",
+                detail=(
+                    f"Retrieval reached configured limit of {configured_result_cap} posting(s); "
+                    "total wider provider match count was not supplied."
+                ),
+            )
+        )
+
     bounded_score = max(0, min(100, score))
     if bounded_score < 50 or max_level == "LOW":
         level: ConfidenceLevel = "LOW"
@@ -188,10 +251,16 @@ def assess_confidence(
     else:
         level = "HIGH"
 
+    coverage_tail = (
+        f" out of {total_api_matches} provider match(es)"
+        if total_api_matches is not None and total_api_matches > 0
+        else ""
+    )
     rationale = (
         f"{level} evidence confidence (score {bounded_score}/100) based on {eligible} unique "
-        f"eligible posting(s), {analytics.salary.disclosed_count} disclosed salary record(s), "
-        f"and {excluded_total} excluded duplicate/high-risk posting(s)."
+        f"relevant eligible posting(s) from {retrieved} retrieved{coverage_tail}, "
+        f"{analytics.salary.disclosed_count} disclosed salary record(s), "
+        f"and {excluded_total} excluded duplicate/high-risk/irrelevant posting(s)."
     )
     return ConfidenceAssessment(
         level=level,

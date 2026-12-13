@@ -28,6 +28,7 @@ class SourceAndEligibilityCounts(BaseModel):
     duplicate_excluded: int = 0
     stale_excluded: int = 0
     high_risk_or_review_excluded: int = 0
+    irrelevant_excluded: int = 0
     eligible_for_demand: int = 0
     eligible_for_salary: int = 0
     eligible_for_skills: int = 0

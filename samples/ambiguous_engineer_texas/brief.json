@@ -1,15 +1,19 @@
 {
   "metadata": {
     "report_version": "1.0.0",
-    "generated_at": "2026-12-13T11:06:01.690951Z",
+    "generated_at": "2026-12-13T15:23:05.599897Z",
     "requested_role": "Backend Software Engineer",
     "requested_location": "Texas",
     "work_mode": "hybrid",
     "data_source": "mock_offline_provider",
     "is_synthetic_data": true,
+    "total_api_matches": 12,
     "total_retrieved_postings": 12,
     "unique_eligible_postings": 12,
-    "analytics_reference_time": "2026-12-13T11:06:01.684538Z",
+    "relevant_retained_postings": 12,
+    "configured_result_cap": 50,
+    "retrieval_coverage_note": "Provider reported 12 total matching posting(s); retrieved 12 posting(s), and retained 12 unique relevant posting(s).",
+    "analytics_reference_time": "2026-12-13T15:23:05.586780Z",
     "narrative_mode": "deterministic_template",
     "narrative_fallback_reason": null
   },
@@ -27,7 +31,7 @@
       "Most frequently mentioned catalogued skills: Communication (75.0%), Python (75.0%), AWS (50.0%)."
     ],
     "important_limitations": [
-      "Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage.",
+      "Moderate sample size (12 unique relevant posting(s)); 25+ recommended for high coverage.",
       "Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.",
       "2 demand-eligible posting(s) had missing/unknown employer names."
     ]
@@ -324,27 +328,27 @@
   },
   "recency_insights": {
     "status": "available",
-    "within_7_days": 7,
+    "within_7_days": 6,
     "within_30_days": 12,
-    "days_8_to_30": 5,
+    "days_8_to_30": 6,
     "older_than_30_days": 0,
     "missing_date": 0,
     "future_dated": 0,
     "earliest_posted_at": "2026-12-01T12:00:00Z",
     "latest_posted_at": "2026-12-12T12:00:00Z",
-    "interpretation": "7 unique posting(s) appeared within 7 days and 12 within 30 days; 0 were older than 30 days, 0 lacked dates, and 0 were future-dated."
+    "interpretation": "6 unique posting(s) appeared within 7 days and 12 within 30 days; 0 were older than 30 days, 0 lacked dates, and 0 were future-dated."
   },
   "data_quality_and_confidence": {
     "confidence": {
       "level": "MODERATE",
       "score": 65,
       "disclaimer": "Rule-based evidence-coverage assessment reflecting sample size, disclosure, and quality exclusions (not a statistically validated market prediction).",
-      "rationale": "MODERATE evidence confidence (score 65/100) based on 12 unique eligible posting(s), 9 disclosed salary record(s), and 0 excluded duplicate/high-risk posting(s).",
+      "rationale": "MODERATE evidence confidence (score 65/100) based on 12 unique relevant eligible posting(s) from 12 retrieved out of 12 provider match(es), 9 disclosed salary record(s), and 0 excluded duplicate/high-risk/irrelevant posting(s).",
       "factors": [
         {
           "factor_name": "Sample Size",
           "status": "caution",
-          "detail": "Moderate sample of 12 unique eligible posting(s) (25+ recommended for HIGH coverage)."
+          "detail": "Moderate sample of 12 unique relevant posting(s) from 12 retrieved (25+ recommended for HIGH coverage)."
         },
         {
           "factor_name": "Salary Coverage",
@@ -354,18 +358,24 @@
         {
           "factor_name": "Data Quality & Completeness",
           "status": "favorable",
-          "detail": "Duplicates excluded=0, high-risk/review excluded=0, missing employer=2."
+          "detail": "Duplicates excluded=0, high-risk/review excluded=0, irrelevant excluded=0, missing employer=2."
         },
         {
           "factor_name": "Source & Collection",
           "status": "caution",
           "detail": "Synthetic deterministic fixture dataset (demonstration only, not live job market data)."
+        },
+        {
+          "factor_name": "Retrieval Coverage",
+          "status": "favorable",
+          "detail": "Retrieved 12 of 12 provider-reported matching posting(s) (configured retrieval cap: 50)."
         }
       ]
     },
     "duplicate_exclusions": 0,
     "high_risk_and_review_exclusions": 0,
     "stale_exclusions": 0,
+    "irrelevant_exclusions": 0,
     "missing_salary_count": 3,
     "missing_salary_pct": 25.0,
     "missing_employer_postings": 2,
@@ -373,7 +383,7 @@
     "future_dated_postings": 0,
     "exclusion_reasons_breakdown": {},
     "sample_size_limitations": [
-      "Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage."
+      "Moderate sample size (12 unique relevant posting(s)); 25+ recommended for high coverage."
     ],
     "source_and_collection_limitations": [
       "Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.",
@@ -477,9 +487,14 @@
     ],
     "raw_posting_count": 12,
     "deduplicated_count": 12,
+    "relevant_retained_count": 12,
+    "irrelevant_excluded_count": 0,
+    "total_api_matches": 12,
+    "configured_result_cap": 50,
+    "retrieval_coverage_note": "Provider reported 12 total matching posting(s); retrieved 12 posting(s), and retained 12 unique relevant posting(s).",
     "retries": 0,
     "limitations": [
-      "Moderate sample size (12 unique eligible posting(s)); 25+ recommended for high coverage.",
+      "Moderate sample size (12 unique relevant posting(s)); 25+ recommended for high coverage.",
       "Dataset is marked as SYNTHETIC FIXTURE DATA for testing/demonstration, not live job market findings.",
       "2 demand-eligible posting(s) had missing/unknown employer names."
     ],
@@ -490,7 +505,7 @@
       "Clarity check passed; proceeding to search planning.",
       "Search plan ready: role='senior Backend Software Engineer', location='Texas', country='us', days_back=30.",
       "Fetch attempt 1 (mode=direct_provider) via 'mock_offline_provider' returned 12 posting(s) across 1 query variant(s).",
-      "Quality assessment on 12 posting(s): demand_eligible=12, salary_eligible=9, skills_eligible=12, duplicates=0, high_risk_or_review=0.",
+      "Quality assessment on 12 posting(s): demand_eligible=12, salary_eligible=9, skills_eligible=12, duplicates=0, high_risk_or_review=0, irrelevant=0.",
       "Sufficiency met on attempt 1: 12 eligible posting(s) (target >= 5).",
       "Deterministic analytics completed across 1 chunk(s): demand_eligible=12, salary_status=available, top_skills=[Communication, Python, AWS, Docker, SQL]."
     ]

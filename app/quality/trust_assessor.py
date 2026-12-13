@@ -22,6 +22,7 @@ from app.quality.models import (
     QualityStatus,
     RiskLevel,
 )
+from app.quality.relevance_checks import check_relevance
 from app.quality.url_checks import check_posting_url
 from app.schemas.job import JobPosting
 
@@ -47,10 +48,18 @@ class JobTrustAssessor:
         stale_days: int = 45,
         exclude_stale_from_analysis: bool = True,
         expected_currency: str | None = None,
+        target_role: str | None = None,
+        title_variants: list[str] | None = None,
+        target_location: str | None = None,
+        target_country: str | None = None,
     ) -> None:
         self.stale_days = stale_days
         self.exclude_stale_from_analysis = exclude_stale_from_analysis
         self.expected_currency = expected_currency
+        self.target_role = target_role
+        self.title_variants = list(title_variants or [])
+        self.target_location = target_location
+        self.target_country = target_country
 
     def assess_batch(
         self,
@@ -87,6 +96,13 @@ class JobTrustAssessor:
             freshness_flags = check_freshness(
                 posting, stale_days=self.stale_days, reference_now=now
             )
+            relevance_flags = check_relevance(
+                posting,
+                target_role=self.target_role,
+                title_variants=self.title_variants,
+                target_location=self.target_location,
+                target_country=self.target_country,
+            )
 
             is_dup = idx in dup_result.duplicate_map
             dup_group_id = dup_result.duplicate_map.get(idx)
@@ -108,6 +124,7 @@ class JobTrustAssessor:
                 + content_flags
                 + salary_flags
                 + freshness_flags
+                + relevance_flags
                 + dup_flags
             )
             risk_score = min(100, sum(flag.score_delta for flag in all_flags))
@@ -122,7 +139,11 @@ class JobTrustAssessor:
 
             reasons = [
                 f.message for f in all_flags if f.severity in {"WARNING", "HIGH"}
-            ] or [f.message for f in all_flags if f.code == "DUPLICATE_POSTING"]
+            ] or [
+                f.message
+                for f in all_flags
+                if f.code in {"DUPLICATE_POSTING", "IRRELEVANT_ROLE", "LOCATION_MISMATCH"}
+            ]
 
             assessments.append(
                 JobQualityAssessment(
@@ -153,6 +174,7 @@ class JobTrustAssessor:
             high_risk_or_review_count=sum(
                 1 for a in assessments if a.risk_level in {"HIGH", "REVIEW_REQUIRED"}
             ),
+            irrelevant_count=sum(1 for a in assessments if a.quality_status == "IRRELEVANT"),
             assessments=assessments,
             duplicate_groups=dup_result.groups,
         )
@@ -195,6 +217,8 @@ class JobTrustAssessor:
         if risk_level in {"HIGH", "REVIEW_REQUIRED"}:
             return "SUSPICIOUS"
         codes = {f.code for f in flags}
+        if "IRRELEVANT_ROLE" in codes or "LOCATION_MISMATCH" in codes:
+            return "IRRELEVANT"
         if "STALE_POSTING" in codes or "POTENTIALLY_EXPIRED_POSTING" in codes:
             return "STALE"
         if any(f.severity == "WARNING" for f in flags):
@@ -242,6 +266,18 @@ class JobTrustAssessor:
         is_stale = "STALE_POSTING" in codes or "POTENTIALLY_EXPIRED_POSTING" in codes
         if is_stale and self.exclude_stale_from_analysis:
             exclusion_reasons.append("Excluded from active market metrics: stale/expired posting.")
+            return AnalysisEligibility(
+                demand=False,
+                salary=False,
+                skills=False,
+                exclusion_reasons=exclusion_reasons,
+                limitations=limitations,
+            )
+
+        relevance_flags = [f for f in flags if f.category == "relevance"]
+        if relevance_flags:
+            for rf in relevance_flags:
+                exclusion_reasons.append(f"Excluded as irrelevant: {rf.message}")
             return AnalysisEligibility(
                 demand=False,
                 salary=False,

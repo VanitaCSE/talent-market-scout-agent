@@ -96,6 +96,12 @@ def make_fetch_postings_node(
                 force_first_tool_call=True,
             )
             new_serialized.extend(exec_result.postings)
+            if exec_result.total_results_reported is not None:
+                total_reported = (
+                    max(total_reported, exec_result.total_results_reported)
+                    if total_reported is not None
+                    else exec_result.total_results_reported
+                )
             for err in exec_result.errors:
                 new_errors.append(f"[attempt {attempt}][llm_tool_calling] {err}")
             for warn in exec_result.warnings:
@@ -120,7 +126,11 @@ def make_fetch_postings_node(
                 try:
                     result = _run_coro_sync(lambda q=search_query: active_provider.search(q))
                     if result.total_results is not None:
-                        total_reported = (total_reported or 0) + result.total_results
+                        total_reported = (
+                            max(total_reported, result.total_results)
+                            if total_reported is not None
+                            else result.total_results
+                        )
                     for posting in result.postings:
                         assert isinstance(posting, JobPosting)
                         new_serialized.append(posting.model_dump(mode="json"))
@@ -139,6 +149,7 @@ def make_fetch_postings_node(
         meta["adzuna_http_requests_count"] = int(
             getattr(active_provider, "outbound_http_requests_count", 0)
         )
+        meta["configured_result_cap"] = max_results
         if total_reported is not None:
             meta["total_api_results"] = total_reported
 

@@ -110,6 +110,7 @@ class MarketAnalyticsEngine:
             duplicate_excluded=acc.duplicate_excluded,
             stale_excluded=acc.stale_excluded,
             high_risk_or_review_excluded=acc.high_risk_or_review_excluded,
+            irrelevant_excluded=acc.irrelevant_excluded,
             eligible_for_demand=acc.eligible_for_demand,
             eligible_for_salary=acc.eligible_for_salary,
             eligible_for_skills=acc.eligible_for_skills,
@@ -167,6 +168,10 @@ class MarketAnalyticsEngine:
         if acc.high_risk_or_review_excluded > 0:
             limitations.append(
                 f"Excluded {acc.high_risk_or_review_excluded} high-risk or review-required posting(s) pending human review (not confirmed fraud)."
+            )
+        if acc.irrelevant_excluded > 0:
+            limitations.append(
+                f"Excluded {acc.irrelevant_excluded} off-role or location-mismatched posting(s) during relevance filtering."
             )
 
         return MarketAnalyticsResult(

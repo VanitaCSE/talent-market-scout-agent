@@ -11,6 +11,8 @@ from app.utils.location import (
     infer_country_code,
     normalize_explicit_country,
 )
+from app.utils.roles import SAFE_TITLE_VARIANTS as _SAFE_TITLE_VARIANTS
+from app.utils.roles import get_safe_title_variants
 
 
 class SearchPlan(BaseModel):
@@ -30,32 +32,6 @@ class SearchPlan(BaseModel):
     broadening_strategy: list[str] = Field(default_factory=list)
     search_assumptions: list[str] = Field(default_factory=list)
     user_constraints: dict[str, Any] = Field(default_factory=dict)
-
-
-# Strictly meaning-preserving synonym variants; never alters core discipline or seniority.
-_SAFE_TITLE_VARIANTS: dict[str, list[str]] = {
-    "data analyst": ["Business Data Analyst", "Reporting Analyst"],
-    "backend engineer": ["Backend Developer", "Server-Side Engineer"],
-    "python backend engineer": ["Python Developer", "Backend Python Engineer"],
-    "frontend engineer": ["Frontend Developer", "UI Engineer"],
-    "full stack engineer": ["Full Stack Developer"],
-    "software engineer": ["Software Developer"],
-    "devops engineer": ["Site Reliability Engineer", "Platform Engineer"],
-    "data engineer": ["Analytics Engineer", "ETL Developer"],
-    "machine learning engineer": ["ML Engineer", "Applied AI Engineer"],
-}
-
-
-def get_safe_title_variants(role: str) -> list[str]:
-    """Return meaning-preserving synonyms for a role without changing seniority or discipline."""
-    lowered = role.strip().lower()
-    for base_role, variants in _SAFE_TITLE_VARIANTS.items():
-        if lowered == base_role:
-            return variants
-        if lowered.endswith(" " + base_role):
-            prefix = role[: len(role) - len(base_role)].strip()
-            return [f"{prefix} {v}" for v in variants]
-    return []
 
 
 def build_search_plan(normalized_request: dict[str, Any]) -> SearchPlan:

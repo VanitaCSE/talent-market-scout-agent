@@ -30,6 +30,7 @@ class ChunkAccumulator:
     duplicate_excluded: int = 0
     stale_excluded: int = 0
     high_risk_or_review_excluded: int = 0
+    irrelevant_excluded: int = 0
     eligible_for_demand: int = 0
     eligible_for_salary: int = 0
     eligible_for_skills: int = 0
@@ -90,17 +91,20 @@ def process_chunk(
 
         if assessment.risk_level in {"HIGH", "REVIEW_REQUIRED"}:
             acc.high_risk_or_review_excluded += 1
+        elif assessment.quality_status == "IRRELEVANT":
+            acc.irrelevant_excluded += 1
         elif assessment.quality_status == "STALE" and not assessment.eligibility.demand:
             acc.stale_excluded += 1
 
         for reason in assessment.eligibility.exclusion_reasons:
             acc.exclusion_reasons[reason] += 1
 
-        # Recency covers unique non-duplicate, non-high-risk postings so stale ones appear accurately
-        if not assessment.is_duplicate and assessment.risk_level not in {
-            "HIGH",
-            "REVIEW_REQUIRED",
-        }:
+        # Recency covers unique non-duplicate, non-high-risk, relevant postings so stale ones appear accurately
+        if (
+            not assessment.is_duplicate
+            and assessment.risk_level not in {"HIGH", "REVIEW_REQUIRED"}
+            and assessment.quality_status != "IRRELEVANT"
+        ):
             bucket = classify_posting_recency(posting.posted_at, reference_now)
             if bucket == "within_7_days":
                 acc.within_7_days += 1
@@ -188,6 +192,7 @@ def merge_accumulators(chunks: list[ChunkAccumulator]) -> ChunkAccumulator:
         merged.duplicate_excluded += chunk.duplicate_excluded
         merged.stale_excluded += chunk.stale_excluded
         merged.high_risk_or_review_excluded += chunk.high_risk_or_review_excluded
+        merged.irrelevant_excluded += chunk.irrelevant_excluded
         merged.eligible_for_demand += chunk.eligible_for_demand
         merged.eligible_for_salary += chunk.eligible_for_salary
         merged.eligible_for_skills += chunk.eligible_for_skills

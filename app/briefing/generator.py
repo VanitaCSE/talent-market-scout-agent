@@ -273,12 +273,51 @@ def _build_deterministic_narrative(
     )
 
 
+def _build_retrieval_coverage_note(
+    counts: Any,
+    total_api_matches: int | None = None,
+    configured_result_cap: int | None = None,
+) -> str:
+    """Build a factual summary separating API matches, retrieved rows, and relevant retained postings."""
+    retrieved = counts.total_retrieved
+    retained = counts.eligible_for_demand
+    api_part = (
+        f"Provider reported {total_api_matches} total matching posting(s)"
+        if total_api_matches is not None
+        else "Total provider match count is unavailable (not supplied by provider)"
+    )
+    cap_part = (
+        f", constrained by a configured retrieval cap of {configured_result_cap} posting(s)"
+        if configured_result_cap is not None and retrieved <= configured_result_cap
+        and (total_api_matches is None or total_api_matches > configured_result_cap or retrieved >= configured_result_cap)
+        else ""
+    )
+    exclusions: list[str] = []
+    if getattr(counts, "duplicate_excluded", 0) > 0:
+        exclusions.append(f"{counts.duplicate_excluded} duplicate")
+    if getattr(counts, "irrelevant_excluded", 0) > 0:
+        exclusions.append(f"{counts.irrelevant_excluded} irrelevant")
+    if getattr(counts, "stale_excluded", 0) > 0:
+        exclusions.append(f"{counts.stale_excluded} stale")
+    if getattr(counts, "high_risk_or_review_excluded", 0) > 0:
+        exclusions.append(f"{counts.high_risk_or_review_excluded} high-risk/review")
+    excl_note = f" ({', '.join(exclusions)} excluded)" if exclusions else ""
+    return (
+        f"{api_part}; retrieved {retrieved} posting(s){cap_part}, and retained "
+        f"{retained} unique relevant posting(s){excl_note}."
+    )
+
+
 def classify_hiring_outlook(
     analytics: MarketAnalyticsResult,
+    total_api_matches: int | None = None,
+    configured_result_cap: int | None = None,
 ) -> HiringOutlookSection:
     """Deterministically classify market outlook using a transparent demand-side heuristic.
 
     Note: Job postings measure employer demand only; candidate supply is unmeasured.
+    Small or capped retrieval samples must not be labeled 'Hard to fill' solely due to
+    retrieval caps or missing salary disclosures when fresh multi-employer activity exists.
     """
     counts = analytics.counts
     eligible = counts.eligible_for_demand
@@ -286,6 +325,10 @@ def classify_hiring_outlook(
     within_30 = analytics.recency.within_30_days
     older_30 = analytics.recency.older_than_30_days
     disclosed = analytics.salary.disclosed_count
+    sample_capped = bool(
+        (total_api_matches is not None and total_api_matches > counts.total_retrieved)
+        or (configured_result_cap is not None and counts.total_retrieved >= configured_result_cap)
+    )
 
     if eligible == 0:
         return HiringOutlookSection(
@@ -297,25 +340,40 @@ def classify_hiring_outlook(
             evidence_basis=f"eligible_for_demand=0, total_retrieved={counts.total_retrieved}",
         )
 
-    if eligible < 5:
-        rating: HiringOutlookRating = (
-            "Hard to fill"
-            if (older_30 > within_30 or (disclosed == 0 and known_emp <= 1))
-            else "Competitive"
+    if eligible <= 5:
+        hard_scarcity = older_30 > within_30 or (
+            known_emp <= 1 and not (total_api_matches is not None and total_api_matches > counts.total_retrieved)
         )
+        rating: HiringOutlookRating = "Hard to fill" if hard_scarcity else "Competitive"
+        api_context = (
+            f" within {total_api_matches} total API match(es)"
+            if total_api_matches is not None
+            else ""
+        )
+        pay_note = "no disclosed salaries" if disclosed == 0 else f"{disclosed} disclosed pay"
         return HiringOutlookSection(
             rating=rating,
             explanation=(
-                f"Small-sample directional outlook ({eligible} eligible posting(s), {known_emp} known employer(s)); "
-                "evidence is insufficient for Favourable and candidate supply is unmeasured."
+                f"Small-sample directional outlook ({eligible} relevant posting(s) across {known_emp} employer(s)"
+                f"{api_context}, {pay_note}); {'aging/single-employer concentration suggests tighter sourcing' if hard_scarcity else 'bounded sample prevents Favourable classification'} and candidate supply is unmeasured."
             ),
-            evidence_basis=f"eligible_for_demand={eligible}, known_employers={known_emp}, within_30d={within_30}",
+            evidence_basis=(
+                f"eligible_for_demand={eligible}, known_employers={known_emp}, "
+                f"within_30d={within_30}, disclosed_salary={disclosed}"
+                + (f", total_api_matches={total_api_matches}" if total_api_matches is not None else "")
+            ),
         )
 
     fresh_share = within_30 / eligible
     if (
-        (eligible < 10 and (older_30 > within_30 or known_emp <= 2 or disclosed == 0))
-        or (older_30 > within_30 and known_emp < 4)
+        (older_30 > within_30 and known_emp < 4)
+        or (
+            eligible < 10
+            and (
+                older_30 > within_30
+                or (known_emp <= 2 and not (sample_capped and within_30 == eligible))
+            )
+        )
     ):
         return HiringOutlookSection(
             rating="Hard to fill",
@@ -609,6 +667,8 @@ class TalentMarketBriefGenerator:
         search_assumptions: list[str] | None = None,
         deduplicated_count: int | None = None,
         retries: int = 0,
+        total_api_matches: int | None = None,
+        configured_result_cap: int | None = None,
     ) -> TalentMarketBrief:
         """Transform deterministic analytics into a validated TalentMarketBrief."""
         req = dict(normalized_request or {})
@@ -621,6 +681,13 @@ class TalentMarketBriefGenerator:
             analytics=analytics,
             is_synthetic_data=is_synthetic_data,
             search_errors=search_errors,
+            total_api_matches=total_api_matches,
+            configured_result_cap=configured_result_cap,
+        )
+        retrieval_coverage_note = _build_retrieval_coverage_note(
+            counts=counts,
+            total_api_matches=total_api_matches,
+            configured_result_cap=configured_result_cap,
         )
 
         # Deterministic baseline prose (always available)
@@ -650,16 +717,20 @@ class TalentMarketBriefGenerator:
         sample_limits: list[str] = []
         if counts.eligible_for_demand == 0:
             sample_limits.append("Zero eligible postings remain after filtering.")
-        elif counts.eligible_for_demand < 5:
+        elif counts.eligible_for_demand <= 5:
             sample_limits.append(
-                f"Small sample size ({counts.eligible_for_demand} unique eligible posting(s)); "
+                f"Small sample size ({counts.eligible_for_demand} unique relevant posting(s)); "
                 "results are directional only."
             )
         elif counts.eligible_for_demand < 25:
             sample_limits.append(
-                f"Moderate sample size ({counts.eligible_for_demand} unique eligible posting(s)); "
+                f"Moderate sample size ({counts.eligible_for_demand} unique relevant posting(s)); "
                 "25+ recommended for high coverage."
             )
+        if total_api_matches is not None and total_api_matches > counts.total_retrieved:
+            sample_limits.append(retrieval_coverage_note)
+        elif configured_result_cap is not None and counts.total_retrieved >= configured_result_cap:
+            sample_limits.append(retrieval_coverage_note)
 
         source_limits: list[str] = list(analytics.limitations)
         if is_synthetic_data:
@@ -732,7 +803,11 @@ class TalentMarketBriefGenerator:
                 "compensation statistics may not reflect the broader market."
             )
 
-        hiring_outlook = classify_hiring_outlook(analytics)
+        hiring_outlook = classify_hiring_outlook(
+            analytics,
+            total_api_matches=total_api_matches,
+            configured_result_cap=configured_result_cap,
+        )
         evidence_refs = build_evidence_references(
             analytics=analytics,
             data_source=data_source,
@@ -753,6 +828,11 @@ class TalentMarketBriefGenerator:
                 if deduplicated_count is not None
                 else counts.unique_non_duplicate
             ),
+            relevant_retained_count=counts.eligible_for_demand,
+            irrelevant_excluded_count=counts.irrelevant_excluded,
+            total_api_matches=total_api_matches,
+            configured_result_cap=configured_result_cap,
+            retrieval_coverage_note=retrieval_coverage_note,
             retries=max(0, int(retries)),
             limitations=[*sample_limits, *source_limits],
             execution_trace=list(run_notes or []),
@@ -810,8 +890,12 @@ class TalentMarketBriefGenerator:
                 work_mode=work_mode,
                 data_source=data_source,
                 is_synthetic_data=is_synthetic_data,
+                total_api_matches=total_api_matches,
                 total_retrieved_postings=counts.total_retrieved,
                 unique_eligible_postings=counts.eligible_for_demand,
+                relevant_retained_postings=counts.eligible_for_demand,
+                configured_result_cap=configured_result_cap,
+                retrieval_coverage_note=retrieval_coverage_note,
                 analytics_reference_time=analytics.metadata.reference_now,
                 narrative_mode=narrative_mode,
                 narrative_fallback_reason=fallback_reason,
@@ -886,6 +970,7 @@ class TalentMarketBriefGenerator:
                 duplicate_exclusions=counts.duplicate_excluded,
                 high_risk_and_review_exclusions=counts.high_risk_or_review_excluded,
                 stale_exclusions=counts.stale_excluded,
+                irrelevant_exclusions=counts.irrelevant_excluded,
                 missing_salary_count=analytics.salary.missing_or_ineligible_count,
                 missing_salary_pct=analytics.salary.missing_salary_pct,
                 missing_employer_postings=analytics.employers.unknown_employer_postings,

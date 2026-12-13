@@ -72,11 +72,15 @@ class _BoundScriptedView:
         return self._parent._next_response(messages, self._tool_choice)
 
 
-def _sample_posting(job_id: str = "exec-1", company: str = "Analytics Inc") -> JobPosting:
+def _sample_posting(
+    job_id: str = "exec-1",
+    company: str = "Analytics Inc",
+    title: str = "Data Analyst",
+) -> JobPosting:
     return JobPosting(
         source="mock_jobs_api",
         source_job_id=job_id,
-        title="Data Analyst",
+        title=title,
         company=company,
         location="Bengaluru, India",
         description=f"SQL, Python, and Looker dashboarding role ({job_id}) in Bengaluru.",
@@ -218,8 +222,8 @@ def test_langgraph_runner_works_in_llm_tool_calling_mode_with_hitl_and_quality()
     runner = TalentMarketScoutRunner(
         provider=_MockJobsProvider(
             [
-                _sample_posting("g-1", company="Alpha Tech"),
-                _sample_posting("g-2", company="Beta Systems"),
+                _sample_posting("g-1", company="Alpha Tech", title="Backend Engineer"),
+                _sample_posting("g-2", company="Beta Systems", title="Backend Engineer"),
             ]
         ),
         chat_model=model,

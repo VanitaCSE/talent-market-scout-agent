@@ -5,10 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-QualityStatus = Literal["VALID", "PARTIAL", "STALE", "DUPLICATE", "SUSPICIOUS", "INVALID"]
+QualityStatus = Literal["VALID", "PARTIAL", "STALE", "DUPLICATE", "SUSPICIOUS", "IRRELEVANT", "INVALID"]
 RiskLevel = Literal["LOW", "MEDIUM", "HIGH", "REVIEW_REQUIRED"]
 SignalSeverity = Literal["INFO", "WARNING", "HIGH"]
-FlagCategory = Literal["provenance", "url", "content", "salary", "freshness", "duplicate"]
+FlagCategory = Literal["provenance", "url", "content", "salary", "freshness", "duplicate", "relevance"]
 
 
 class QualityFlag(BaseModel):
@@ -85,5 +85,6 @@ class BatchQualityReport(BaseModel):
     duplicate_count: int
     stale_count: int
     high_risk_or_review_count: int
+    irrelevant_count: int = 0
     assessments: list[JobQualityAssessment] = Field(default_factory=list)
     duplicate_groups: list[DuplicateGroup] = Field(default_factory=list)

@@ -89,6 +89,8 @@ def make_generate_brief_node(
                 search_assumptions=list(plan_dict.get("search_assumptions") or []),
                 deduplicated_count=dedup_count if dedup_count > 0 else analytics.counts.unique_non_duplicate,
                 retries=retries_used,
+                total_api_matches=meta.get("total_api_results"),
+                configured_result_cap=meta.get("configured_result_cap") or plan_dict.get("max_results"),
             )
             report_json = render_brief_json(brief)
             report_markdown = render_brief_markdown(brief)

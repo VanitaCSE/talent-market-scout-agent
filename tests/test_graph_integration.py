@@ -116,10 +116,10 @@ def test_retry_stops_after_maximum_two_retries_and_records_errors() -> None:
     """Sparse/failing results trigger initial attempt + max 2 retries (3 total), never 4."""
     provider = _ScriptedMockProvider(
         [
-            [_make_posting("r-1")],  # attempt 1 -> 1 posting (< 5)
+            [_make_posting("r-1", title="Rust Compiler Engineer")],  # attempt 1 -> 1 posting (< 5)
             JobProviderTransientError("Mock timeout on retry 1"),  # attempt 2 (retry 1)
-            [_make_posting("r-2")],  # attempt 3 (retry 2) -> still < 5 -> stop!
-            [_make_posting("should-never-run")],
+            [_make_posting("r-2", title="Rust Compiler Engineer")],  # attempt 3 (retry 2) -> still < 5 -> stop!
+            [_make_posting("should-never-run", title="Rust Compiler Engineer")],
         ]
     )
     graph = build_scout_graph(provider=provider)
@@ -171,7 +171,14 @@ def test_one_retry_succeeds_when_second_attempt_reaches_target() -> None:
 
 def test_different_thread_ids_maintain_isolated_checkpoints() -> None:
     """Resuming thread A must not affect or leak into paused thread B."""
-    provider = _ScriptedMockProvider([[_make_posting("t-1"), _make_posting("t-2")]])
+    provider = _ScriptedMockProvider(
+        [
+            [
+                _make_posting("t-1", title="Backend Engineer"),
+                _make_posting("t-2", title="Backend Engineer"),
+            ]
+        ]
+    )
     graph = build_scout_graph(provider=provider)
     cfg_a = {"configurable": {"thread_id": "thread-alpha"}}
     cfg_b = {"configurable": {"thread_id": "thread-beta"}}

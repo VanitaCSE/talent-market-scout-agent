@@ -14,12 +14,21 @@ def deduplicate_and_quality(state: ScoutState) -> dict[str, Any]:
     postings = [JobPosting.model_validate(item) for item in raw_items]
 
     normalized = dict(state.get("normalized_request") or {})
+    plan = dict(state.get("search_plan") or {})
     expected_currency = normalized.get("currency")
+    target_role = str(plan.get("primary_role") or normalized.get("job_role") or "").strip() or None
+    title_variants = [str(v) for v in (plan.get("title_variants") or []) if v]
+    target_location = str(plan.get("location") or normalized.get("location") or "").strip() or None
+    target_country = str(plan.get("country_code") or normalized.get("country") or "").strip() or None
 
     assessor = JobTrustAssessor(
         stale_days=45,
         exclude_stale_from_analysis=True,
         expected_currency=expected_currency,
+        target_role=target_role,
+        title_variants=title_variants,
+        target_location=target_location,
+        target_country=target_country,
     )
     report = assessor.assess_batch(postings)
 
@@ -48,6 +57,7 @@ def deduplicate_and_quality(state: ScoutState) -> dict[str, Any]:
         "duplicate_count": report.duplicate_count,
         "stale_count": report.stale_count,
         "high_risk_or_review_count": report.high_risk_or_review_count,
+        "irrelevant_count": report.irrelevant_count,
         "duplicate_groups": [g.model_dump(mode="json") for g in report.duplicate_groups],
     }
 
@@ -71,7 +81,8 @@ def deduplicate_and_quality(state: ScoutState) -> dict[str, Any]:
             f"salary_eligible={report.eligible_for_salary}, "
             f"skills_eligible={report.eligible_for_skills}, "
             f"duplicates={report.duplicate_count}, "
-            f"high_risk_or_review={report.high_risk_or_review_count}.",
+            f"high_risk_or_review={report.high_risk_or_review_count}, "
+            f"irrelevant={report.irrelevant_count}.",
         ],
         "checkpoint_metadata": meta,
     }

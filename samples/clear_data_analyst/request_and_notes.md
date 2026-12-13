@@ -34,7 +34,7 @@
 - Clarity check passed; proceeding to search planning.
 - Search plan ready: role='Data Analyst', location='Bengaluru, India', country='in', days_back=30.
 - Fetch attempt 1 (mode=direct_provider) via 'mock_offline_provider' returned 12 posting(s) across 1 query variant(s).
-- Quality assessment on 12 posting(s): demand_eligible=12, salary_eligible=9, skills_eligible=12, duplicates=0, high_risk_or_review=0.
+- Quality assessment on 12 posting(s): demand_eligible=12, salary_eligible=9, skills_eligible=12, duplicates=0, high_risk_or_review=0, irrelevant=0.
 - Sufficiency met on attempt 1: 12 eligible posting(s) (target >= 5).
 - Deterministic analytics completed across 1 chunk(s): demand_eligible=12, salary_status=available, top_skills=[Communication, Python, AWS, Docker, SQL].
 - Talent market brief generated (confidence=MODERATE, narrative_mode=deterministic_template).
