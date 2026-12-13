@@ -43,16 +43,20 @@ def make_fetch_postings_node(
         )
         plan = dict(state.get("search_plan") or {})
         attempt = int(state.get("search_attempt") or 0) + 1
+        meta = dict(state.get("checkpoint_metadata") or {})
+        single_http_guard = bool(meta.get("single_http_request_guard", False))
 
         title_variants = list(plan.get("title_variants") or [])
         if not title_variants and plan.get("primary_role"):
             title_variants = [str(plan["primary_role"])]
+        if single_http_guard and len(title_variants) > 1:
+            title_variants = title_variants[:1]
 
         location = plan.get("location")
         country = plan.get("country_code")
         days_back = int(plan.get("days_back") or 30)
         max_results = min(50, int(plan.get("max_results") or 50))
-        max_pages = min(5, int(plan.get("max_pages") or 2))
+        max_pages = 1 if single_http_guard else min(5, int(plan.get("max_pages") or 2))
         employment_type = str(plan.get("employment_type") or "").lower()
         work_mode = str(plan.get("work_mode") or "").lower()
 
@@ -68,6 +72,7 @@ def make_fetch_postings_node(
             executor = JobSearchToolExecutor(
                 model=chat_model,
                 provider=active_provider,
+                max_rounds=2 if single_http_guard else None,
             )
             tool_context = {
                 "job_role": plan.get("primary_role"),
@@ -127,11 +132,13 @@ def make_fetch_postings_node(
                     )
 
         now_iso = datetime.now(timezone.utc).isoformat()
-        meta = dict(state.get("checkpoint_metadata") or {})
         meta["updated_at"] = now_iso
         meta["last_node"] = "fetch_postings"
         meta["provider_name"] = active_provider.provider_name
         meta["fetch_execution_mode"] = active_mode
+        meta["adzuna_http_requests_count"] = int(
+            getattr(active_provider, "outbound_http_requests_count", 0)
+        )
         if total_reported is not None:
             meta["total_api_results"] = total_reported
 

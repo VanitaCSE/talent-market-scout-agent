@@ -27,6 +27,13 @@ def assess_sufficiency(state: ScoutState) -> dict[str, Any]:
             f"Sufficiency met on attempt {search_attempt}: {eligible_count} eligible posting(s) "
             f"(target >= {target})."
         )
+    elif meta.get("single_http_request_guard"):
+        status = "retry_limit_reached"
+        workflow_status = "completed_with_insufficient_data"
+        note = (
+            f"Single-HTTP-request guard active after attempt {search_attempt} "
+            f"({eligible_count} < {target}); stopping without broadening or retrying."
+        )
     elif retries_used < max_retries:
         status = "broaden"
         workflow_status = "broadening_needed"

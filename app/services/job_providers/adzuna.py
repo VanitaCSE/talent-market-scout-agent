@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 import logging
 import re
+import threading
 from typing import Any
 
 import httpx
@@ -18,6 +19,7 @@ from app.services.job_providers.base import (
     JobProviderBadRequestError,
     JobProviderConfigError,
     JobProviderRateLimitError,
+    JobProviderRequestLimitError,
     JobProviderTransientError,
     JobSearchQuery,
     JobSearchResult,
@@ -59,6 +61,51 @@ def redact_sensitive_text(text: str, secrets: tuple[str, ...] = ()) -> str:
     return cleaned
 
 
+class OutboundHttpRequestBudget:
+    """Thread-safe counter enforcing a hard cap on outbound Adzuna HTTP GET attempts."""
+
+    def __init__(self, max_requests: int | None = None) -> None:
+        if max_requests is not None and max_requests < 1:
+            raise ValueError("max_requests must be >= 1 when configured.")
+        self._max_requests = max_requests
+        self._count = 0
+        self._lock = threading.Lock()
+
+    @property
+    def count(self) -> int:
+        """Return the number of outbound HTTP GET attempts authorized."""
+        with self._lock:
+            return self._count
+
+    @property
+    def max_requests(self) -> int | None:
+        """Return the configured maximum outbound requests, or None if unbounded."""
+        return self._max_requests
+
+    def consume(self) -> int:
+        """Authorize one outbound attempt before network I/O, or raise before connecting."""
+        with self._lock:
+            if self._max_requests is not None and self._count >= self._max_requests:
+                raise JobProviderRequestLimitError(
+                    f"Single-request HTTP guard blocked additional Adzuna GET request "
+                    f"(limit={self._max_requests}, executed={self._count})."
+                )
+            self._count += 1
+            return self._count
+
+
+class _GuardedAsyncClient(httpx.AsyncClient):
+    """AsyncClient enforcing OutboundHttpRequestBudget at the HTTP GET boundary."""
+
+    def __init__(self, budget: OutboundHttpRequestBudget, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._budget = budget
+
+    async def get(self, url: httpx.URL | str, **kwargs: Any) -> httpx.Response:  # type: ignore[override]
+        self._budget.consume()
+        return await super().get(url, **kwargs)
+
+
 class AdzunaJobProvider(JobProvider):
     """Async client for the official Adzuna Job Search API.
 
@@ -71,10 +118,21 @@ class AdzunaJobProvider(JobProvider):
         settings: Settings | None = None,
         client: httpx.AsyncClient | None = None,
         sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        max_outbound_http_requests: int | None = None,
+        request_budget: OutboundHttpRequestBudget | None = None,
     ) -> None:
         self._settings = settings or get_settings()
         self._client = client
         self._sleep = sleep_fn
+        effective_cap = max_outbound_http_requests
+        if effective_cap is None and self._settings.live_enforce_single_http_request:
+            effective_cap = 1
+        self._budget = request_budget or OutboundHttpRequestBudget(max_requests=effective_cap)
+
+    @property
+    def outbound_http_requests_count(self) -> int:
+        """Return actual outbound HTTP GET attempts made through this provider."""
+        return self._budget.count
 
     @property
     def provider_name(self) -> str:
@@ -157,7 +215,7 @@ class AdzunaJobProvider(JobProvider):
                 self._settings.adzuna_timeout_seconds,
                 connect=min(10.0, self._settings.adzuna_timeout_seconds),
             )
-            async with httpx.AsyncClient(timeout=timeout) as owned_client:
+            async with _GuardedAsyncClient(budget=self._budget, timeout=timeout) as owned_client:
                 await _run_with_client(owned_client)
 
         return JobSearchResult(
@@ -202,6 +260,8 @@ class AdzunaJobProvider(JobProvider):
         secrets = (app_id, app_key)
 
         for attempt in range(max_retries + 1):
+            if not isinstance(http_client, _GuardedAsyncClient):
+                self._budget.consume()
             try:
                 response = await http_client.get(
                     url, params=params, headers={"Accept": "application/json"}

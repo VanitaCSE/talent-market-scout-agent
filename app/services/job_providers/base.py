@@ -31,6 +31,10 @@ class JobProviderTransientError(JobProviderError):
     """Raised when network/timeout/5xx/response errors persist after bounded retries."""
 
 
+class JobProviderRequestLimitError(JobProviderError):
+    """Raised when a per-run outbound HTTP request cap blocks an additional request."""
+
+
 class JobSearchQuery(BaseModel):
     """Normalized search parameters accepted by every JobProvider implementation."""
 

@@ -80,6 +80,9 @@ class Settings(BaseSettings):
         default=False, alias="REQUIRE_DURABLE_CHECKPOINTER"
     )
     app_allow_live: bool = Field(default=False, alias="APP_ALLOW_LIVE")
+    live_enforce_single_http_request: bool = Field(
+        default=False, alias="LIVE_ENFORCE_SINGLE_HTTP_REQUEST"
+    )
     public_live_max_results: int = Field(
         default=10, ge=1, le=50, alias="PUBLIC_LIVE_MAX_RESULTS"
     )

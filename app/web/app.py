@@ -12,7 +12,7 @@ from app.cli.offline_provider import OfflineMockJobProvider
 from app.config.settings import Settings, get_settings
 from app.graph.checkpointer import CheckpointerManager
 from app.runner import ScoutRunResult, TalentMarketScoutRunner
-from app.services.job_providers.adzuna import AdzunaJobProvider
+from app.services.job_providers.adzuna import AdzunaJobProvider, OutboundHttpRequestBudget
 from app.services.job_providers.base import JobProvider
 from app.services.llm.client import build_chat_model
 from app.web.rate_limit import SlidingWindowRateLimiter
@@ -85,6 +85,9 @@ def _to_run_response(
         clarification_question_keys=result.clarification_question_keys,
         normalized_request=result.normalized_request,
         search_attempt=result.search_attempt,
+        adzuna_http_requests_count=int(
+            result.checkpoint_metadata.get("adzuna_http_requests_count") or 0
+        ),
         retrieved_count=result.retrieved_count,
         eligible_counts=result.eligible_counts,
         talent_market_brief=result.talent_market_brief,
@@ -109,6 +112,7 @@ def create_app(
         max_requests=active_settings.live_rate_limit_max_requests,
         window_seconds=active_settings.live_rate_limit_window_seconds,
     )
+    run_budgets: dict[str, OutboundHttpRequestBudget] = {}
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
@@ -137,12 +141,25 @@ def create_app(
         mode: Literal["offline", "live"],
         fetch_mode: Literal["direct_provider", "llm_tool_calling"] = "direct_provider",
         use_llm_narrative: bool = False,
+        thread_id: str | None = None,
     ) -> TalentMarketScoutRunner:
         active_provider: JobProvider
         if injected_provider is not None:
             active_provider = injected_provider
         elif mode == "live":
-            active_provider = AdzunaJobProvider(settings=active_settings)
+            budget: OutboundHttpRequestBudget | None = None
+            if active_settings.live_enforce_single_http_request:
+                if thread_id:
+                    budget = run_budgets.setdefault(
+                        thread_id, OutboundHttpRequestBudget(max_requests=1)
+                    )
+                else:
+                    budget = OutboundHttpRequestBudget(max_requests=1)
+            active_provider = AdzunaJobProvider(
+                settings=active_settings,
+                max_outbound_http_requests=1 if active_settings.live_enforce_single_http_request else None,
+                request_budget=budget,
+            )
         else:
             active_provider = OfflineMockJobProvider()
 
@@ -250,20 +267,25 @@ def create_app(
             "notes": payload.notes,
         }
         thread_id = f"web-{uuid4().hex[:12]}"
+        single_http_guard = mode == "live" and active_settings.live_enforce_single_http_request
+        effective_max_retries = 0 if single_http_guard else active_settings.max_search_retries
         try:
             runner = _build_runner(
                 mode=mode,
                 fetch_mode=resolved_fetch_mode,
                 use_llm_narrative=payload.use_llm_narrative,
+                thread_id=thread_id,
             )
             result = runner.start_request(
                 request_dict,
                 thread_id=thread_id,
                 min_postings_target=min_target,
+                max_retries=effective_max_retries,
                 initial_metadata={
                     "requested_mode": mode,
                     "fetch_mode": resolved_fetch_mode,
                     "use_llm_narrative": payload.use_llm_narrative,
+                    "single_http_request_guard": single_http_guard,
                 },
             )
             return _to_run_response(result, mode=mode)
@@ -315,7 +337,12 @@ def create_app(
             )
 
         try:
-            runner = _build_runner(mode=mode, fetch_mode=fetch_mode, use_llm_narrative=use_llm)
+            runner = _build_runner(
+                mode=mode,
+                fetch_mode=fetch_mode,
+                use_llm_narrative=use_llm,
+                thread_id=thread_id,
+            )
             resumed = runner.resume_request(thread_id=thread_id, answers=payload.answers)
             return _to_run_response(resumed, mode=mode)
         except Exception as exc:

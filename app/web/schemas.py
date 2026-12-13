@@ -84,6 +84,7 @@ class RunStateResponse(BaseModel):
     clarification_question_keys: list[str] = Field(default_factory=list)
     normalized_request: dict[str, Any] = Field(default_factory=dict)
     search_attempt: int = 0
+    adzuna_http_requests_count: int = 0
     retrieved_count: int = 0
     eligible_counts: dict[str, int] = Field(default_factory=dict)
     talent_market_brief: dict[str, Any] | None = None
