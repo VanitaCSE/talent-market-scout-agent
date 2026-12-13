@@ -6,6 +6,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.graph.state import ScoutState
+from app.utils.location import (
+    currency_for_country,
+    infer_country_code,
+    normalize_explicit_country,
+)
 
 
 class SearchPlan(BaseModel):
@@ -72,7 +77,14 @@ def build_search_plan(normalized_request: dict[str, Any]) -> SearchPlan:
     )
 
     location = normalized_request.get("location")
-    country = str(normalized_request.get("country") or "in").lower()
+    raw_country = normalized_request.get("country")
+    country = (
+        normalize_explicit_country(str(raw_country))
+        if raw_country
+        else infer_country_code(location)
+    )
+    if not country:
+        raise ValueError("Cannot build SearchPlan without a determined 2-letter country code.")
     days_back = int(normalized_request.get("days_back") or 30)
     max_results = min(50, max(1, int(normalized_request.get("max_results") or 50)))
     employment_type = normalized_request.get("employment_type")
@@ -89,6 +101,17 @@ def build_search_plan(normalized_request: dict[str, Any]) -> SearchPlan:
     if work_mode == "remote" and not location:
         assumptions.append(
             f"No city specified for remote search; targeting country='{country}'."
+        )
+    inferred_from_loc = infer_country_code(location) if location else None
+    if inferred_from_loc and inferred_from_loc != country:
+        assumptions.append(
+            f"Explicitly targeting country='{country}' for location='{location}' as requested."
+        )
+    req_currency = normalized_request.get("currency")
+    default_curr = currency_for_country(country)
+    if req_currency and default_curr and req_currency != default_curr:
+        assumptions.append(
+            f"Preserving explicit currency='{req_currency}' alongside country='{country}' without currency conversion."
         )
 
     user_constraints = {

@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.utils.location import normalize_explicit_country
+
 WebRunStatus = Literal[
     "completed",
     "requires_clarification",
@@ -17,10 +19,10 @@ class CreateRunRequest(BaseModel):
 
     job_role: str = Field(..., min_length=1, max_length=120)
     location: str | None = Field(default=None, max_length=120)
-    country: str | None = Field(default=None, max_length=4)
+    country: str | None = Field(default=None, max_length=64)
     seniority: str | None = Field(default=None, max_length=60)
     work_mode: Literal["onsite", "hybrid", "remote"] | None = None
-    currency: str | None = Field(default=None, max_length=6)
+    currency: str | None = Field(default=None, max_length=10)
     days_back: int = Field(default=30, ge=1, le=365)
     max_results: int = Field(default=10, ge=1, le=50)
     mode: Literal["offline", "live"] = "offline"
@@ -34,6 +36,29 @@ class CreateRunRequest(BaseModel):
         cleaned = val.strip()
         if not cleaned:
             raise ValueError("job_role must not be empty.")
+        return cleaned
+
+    @field_validator("country")
+    @classmethod
+    def _clean_country(cls, val: str | None) -> str | None:
+        if val is None or not val.strip():
+            return None
+        normalized = normalize_explicit_country(val)
+        if not normalized:
+            raise ValueError(
+                "Unsupported or invalid country. Use a 2-letter ISO code (e.g., 'in', 'us') "
+                "or country name (e.g., 'India', 'United States')."
+            )
+        return normalized
+
+    @field_validator("currency")
+    @classmethod
+    def _clean_currency(cls, val: str | None) -> str | None:
+        if val is None or not val.strip():
+            return None
+        cleaned = val.strip().upper()
+        if len(cleaned) != 3 or not cleaned.isalpha():
+            raise ValueError("currency must be a 3-letter ISO code (e.g., 'INR', 'USD').")
         return cleaned
 
 

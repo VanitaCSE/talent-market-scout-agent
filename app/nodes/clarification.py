@@ -8,7 +8,11 @@ from langgraph.types import interrupt
 
 from app.graph.state import ScoutState
 from app.nodes.intake import parse_hiring_text
-from app.utils.location import infer_country_code
+from app.utils.location import (
+    currency_for_country,
+    infer_country_code,
+    normalize_explicit_country,
+)
 
 _VAGUE_ROLES = frozenset(
     {
@@ -81,6 +85,11 @@ def evaluate_clarity(normalized_request: dict[str, Any]) -> tuple[bool, list[str
             "Which city and country should I search in, or should this be a remote search?"
         )
         keys.append("location")
+    elif not normalized_request.get("country"):
+        questions.append(
+            "Which country should I search in (for example, India 'in' or United States 'us')?"
+        )
+        keys.append("country")
 
     # Only add a helpful optional question when the request is already ambiguous and < 3 questions
     if questions and len(questions) < 3 and not normalized_request.get("seniority") and not work_mode:
@@ -173,6 +182,8 @@ def _merge_answers_into_request(
             if parsed.get("location") and not updated.get("location"):
                 updated["location"] = parsed["location"]
                 updated["country"] = parsed["country"]
+                if updated.get("country") and not updated.get("currency"):
+                    updated["currency"] = currency_for_country(updated["country"])
             if parsed.get("work_mode") and not updated.get("work_mode"):
                 updated["work_mode"] = parsed["work_mode"]
         elif key == "location":
@@ -184,8 +195,16 @@ def _merge_answers_into_request(
                 loc_val = parsed.get("location") or val
                 updated["location"] = loc_val
                 updated["country"] = infer_country_code(loc_val, updated.get("country"))
+                if updated.get("country") and not updated.get("currency"):
+                    updated["currency"] = currency_for_country(updated["country"])
                 if parsed.get("work_mode"):
                     updated["work_mode"] = parsed["work_mode"]
+        elif key == "country":
+            norm_country = normalize_explicit_country(val)
+            if norm_country:
+                updated["country"] = norm_country
+                if not updated.get("currency"):
+                    updated["currency"] = currency_for_country(norm_country)
         elif key == "preferences":
             parsed = parse_hiring_text(val)
             if parsed.get("seniority"):
@@ -198,8 +217,8 @@ def _merge_answers_into_request(
                 updated["currency"] = parsed["currency"]
             if not any(parsed.get(k) for k in ("seniority", "work_mode", "employment_type", "currency")):
                 updated["notes"] = f"{updated['notes']}; {val}" if updated.get("notes") else val
-        elif key in {"seniority", "work_mode", "employment_type", "currency", "country", "industry"}:
-            updated[key] = val.upper() if key == "currency" else val.lower() if key in {"work_mode", "country"} else val
+        elif key in {"seniority", "work_mode", "employment_type", "currency", "industry"}:
+            updated[key] = val.upper() if key == "currency" else val.lower() if key == "work_mode" else val
 
     if isinstance(answers, dict):
         for k, v in answers.items():

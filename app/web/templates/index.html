@@ -35,9 +35,11 @@
     header p { margin: 0.3rem 0 0; font-size: 0.9rem; color: #cbd5e1; }
     main {
       max-width: 1020px;
+      width: 100%;
       margin: 1.5rem auto;
       padding: 0 1rem 3rem;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 1.25rem;
     }
     .card {
@@ -45,13 +47,18 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 1.25rem;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
       gap: 0.85rem;
+      min-width: 0;
     }
+    .grid > * { min-width: 0; }
     label {
       display: block;
       font-size: 0.82rem;
@@ -61,6 +68,8 @@
     }
     input, select {
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
       padding: 0.55rem 0.65rem;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -79,6 +88,20 @@
       cursor: pointer;
     }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .brief-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+    .download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      max-width: 100%;
+    }
     .btn-secondary {
       display: inline-block;
       background: var(--accent-soft);
@@ -89,7 +112,7 @@
       border-radius: 6px;
       font-size: 0.88rem;
       font-weight: 600;
-      margin-right: 0.5rem;
+      white-space: nowrap;
     }
     .badge {
       display: inline-block;
@@ -107,13 +130,26 @@
     .meta-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.75rem 1.5rem;
+      gap: 0.55rem 1.25rem;
       font-size: 0.86rem;
       color: var(--muted);
       margin-bottom: 0.75rem;
+      min-width: 0;
     }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0.5rem; }
-    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); }
+    .meta-row > *, #briefBody, #statusMessage, code, li, p, h1, h2, h3 {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .table-wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-top: 0.5rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 0; }
+    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
     th { color: var(--muted); font-weight: 600; }
     .notice {
       background: #fffbeb;
@@ -123,6 +159,12 @@
       border-radius: 6px;
       font-size: 0.88rem;
       margin: 0.75rem 0;
+    }
+    @media (max-width: 640px) {
+      header { padding: 1rem; }
+      header h1 { font-size: 1.2rem; }
+      main { margin: 1rem auto; padding: 0 0.75rem 2.25rem; gap: 1rem; }
+      .card { padding: 1rem; }
     }
   </style>
 </head>
@@ -147,6 +189,21 @@
             <input id="location" name="location" placeholder="e.g. Bengaluru, India or Texas" />
           </div>
           <div>
+            <label for="country">Country</label>
+            <select id="country" name="country">
+              <option value="">Auto (detect from location)</option>
+              <option value="in">India (IN)</option>
+              <option value="us">United States (US)</option>
+              <option value="gb">United Kingdom (GB)</option>
+              <option value="ca">Canada (CA)</option>
+              <option value="au">Australia (AU)</option>
+              <option value="de">Germany (DE)</option>
+              <option value="fr">France (FR)</option>
+              <option value="sg">Singapore (SG)</option>
+              <option value="nl">Netherlands (NL)</option>
+            </select>
+          </div>
+          <div>
             <label for="seniority">Seniority (optional)</label>
             <input id="seniority" name="seniority" placeholder="e.g. Junior, Mid, Senior" />
           </div>
@@ -162,11 +219,14 @@
           <div>
             <label for="currency">Currency</label>
             <select id="currency" name="currency">
-              <option value="">Auto (by location)</option>
+              <option value="">Auto (match country)</option>
               <option value="INR">INR</option>
               <option value="USD">USD</option>
               <option value="GBP">GBP</option>
+              <option value="CAD">CAD</option>
+              <option value="AUD">AUD</option>
               <option value="EUR">EUR</option>
+              <option value="SGD">SGD</option>
             </select>
           </div>
           <div>
@@ -194,6 +254,7 @@
         <span><strong>Mode:</strong> <span id="execModeLabel"></span></span>
         <span><strong>Provider:</strong> <code id="providerLabel"></code></span>
         <span><strong>Data Source:</strong> <span id="sourceLabel"></span></span>
+        <span><strong>Scope:</strong> <code id="scopeLabel"></code></span>
       </div>
       <div id="statusMessage"></div>
     </section>
@@ -204,7 +265,7 @@
         LangGraph paused execution at checkpointed thread <code id="clarifyThread"></code>. Provide answers below to resume the exact same thread.
       </p>
       <form id="clarifyForm">
-        <div id="clarifyQuestions" class="grid" style="grid-template-columns: 1fr;"></div>
+        <div id="clarifyQuestions" class="grid" style="grid-template-columns: minmax(0, 1fr);"></div>
         <div style="margin-top: 1rem;">
           <button type="submit" id="resumeBtn">Resume Workflow</button>
         </div>
@@ -212,9 +273,9 @@
     </section>
 
     <section class="card hidden" id="briefSection">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+      <div class="brief-header">
         <h2 style="margin:0;">Talent Market Brief</h2>
-        <div>
+        <div class="download-actions">
           <a id="downloadJson" class="btn-secondary" href="#" download>Download JSON</a>
           <a id="downloadMd" class="btn-secondary" href="#" download>Download Markdown</a>
         </div>
@@ -232,6 +293,29 @@
   <script>
     let activeThreadId = null;
     let activeQuestionKeys = [];
+    let currencyManuallySelected = false;
+    const COUNTRY_TO_CURRENCY = {
+      in: 'INR',
+      us: 'USD',
+      gb: 'GBP',
+      ca: 'CAD',
+      au: 'AUD',
+      de: 'EUR',
+      fr: 'EUR',
+      sg: 'SGD',
+      nl: 'EUR',
+    };
+
+    document.getElementById('currency').addEventListener('change', (ev) => {
+      currencyManuallySelected = Boolean(ev.target.value);
+    });
+
+    document.getElementById('country').addEventListener('change', (ev) => {
+      if (!currencyManuallySelected) {
+        const c = ev.target.value;
+        document.getElementById('currency').value = c ? (COUNTRY_TO_CURRENCY[c] || '') : '';
+      }
+    });
 
     async function loadHealth() {
       try {
@@ -278,6 +362,13 @@
       document.getElementById('execModeLabel').textContent = `${data.mode} (${data.provider_mode || 'direct_provider'})`;
       document.getElementById('providerLabel').textContent = data.actual_provider || 'none';
       document.getElementById('sourceLabel').textContent = data.data_source_label;
+      const nr = data.normalized_request || {};
+      const scopeParts = [
+        nr.location || (nr.work_mode === 'remote' ? 'Remote' : 'Unspecified location'),
+        nr.country ? `country=${nr.country}` : 'country=unresolved',
+        nr.currency ? `currency=${nr.currency}` : 'currency=auto',
+      ];
+      document.getElementById('scopeLabel').textContent = scopeParts.join(' · ');
 
       const badge = document.getElementById('statusBadge');
       badge.textContent = data.status;
@@ -298,6 +389,9 @@
         const container = document.getElementById('clarifyQuestions');
         container.innerHTML = data.clarification_questions.map((q, i) => {
           const key = activeQuestionKeys[i] || `answer_${i + 1}`;
+          if (key === 'country') {
+            return `<div><label for="q_${i}">${escapeHtml(q)}</label><select id="q_${i}" data-key="country"><option value="">Select country...</option><option value="in">India (IN)</option><option value="us">United States (US)</option><option value="gb">United Kingdom (GB)</option><option value="ca">Canada (CA)</option><option value="au">Australia (AU)</option><option value="de">Germany (DE)</option><option value="fr">France (FR)</option><option value="sg">Singapore (SG)</option><option value="nl">Netherlands (NL)</option></select></div>`;
+          }
           return `<div><label for="q_${i}">${escapeHtml(q)}</label><input id="q_${i}" data-key="${escapeHtml(key)}" placeholder="Enter clarification answer..." /></div>`;
         }).join('');
         return;
@@ -357,9 +451,9 @@
         <h3>Key Insights</h3>
         <ul>${insightsRows || '<li>No structured insights generated.</li>'}</ul>
         <h3>Salary Benchmarks</h3>
-        ${salGroups ? `<table><tr><th>Currency / Period</th><th>Disclosed</th><th>Min</th><th>Median</th><th>Max</th></tr>${salGroups}</table>` : `<p>${escapeHtml(b.salary_insights.insufficiency_notice || 'Unavailable')}</p>`}
+        ${salGroups ? `<div class="table-wrap"><table><tr><th>Currency / Period</th><th>Disclosed</th><th>Min</th><th>Median</th><th>Max</th></tr>${salGroups}</table></div>` : `<p>${escapeHtml(b.salary_insights.insufficiency_notice || 'Unavailable')}</p>`}
         <h3>Top Requested Skills</h3>
-        ${topSkills ? `<table><tr><th>Skill</th><th>Category</th><th>Support</th></tr>${topSkills}</table>` : '<p>No catalogued skills observed.</p>'}
+        ${topSkills ? `<div class="table-wrap"><table><tr><th>Skill</th><th>Category</th><th>Support</th></tr>${topSkills}</table></div>` : '<p>No catalogued skills observed.</p>'}
         <h3>Recommendations</h3>
         <ul>${recs}</ul>
         <h3>Key Limitations</h3>
@@ -378,6 +472,7 @@
         const payload = {
           job_role: fd.get('job_role'),
           location: fd.get('location') || null,
+          country: fd.get('country') || null,
           seniority: fd.get('seniority') || null,
           work_mode: fd.get('work_mode') || null,
           currency: fd.get('currency') || null,
@@ -416,7 +511,7 @@
       btn.disabled = true;
       btn.textContent = 'Resuming...';
       try {
-        const inputs = document.querySelectorAll('#clarifyQuestions input');
+        const inputs = document.querySelectorAll('#clarifyQuestions input, #clarifyQuestions select');
         const answers = {};
         inputs.forEach((el) => {
           if (el.value.trim()) answers[el.dataset.key] = el.value.trim();

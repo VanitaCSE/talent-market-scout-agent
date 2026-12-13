@@ -5,7 +5,11 @@ import re
 from typing import Any
 
 from app.graph.state import ScoutState
-from app.utils.location import infer_country_code
+from app.utils.location import (
+    currency_for_country,
+    infer_country_code,
+    normalize_explicit_country,
+)
 
 _LOCATION_SPLIT_RE = re.compile(r"\b(?:in|at|near)\s+([^.;]+)", re.IGNORECASE)
 _WORK_MODE_RE = re.compile(r"\b(remote|hybrid|on[- ]?site)\b", re.IGNORECASE)
@@ -20,18 +24,6 @@ _PREFIX_NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 _SUFFIX_NOISE_RE = re.compile(r"\b(?:jobs?|roles?|positions?|openings?|vacancies)\b\.?$", re.IGNORECASE)
-
-_CURRENCY_BY_COUNTRY: dict[str, str] = {
-    "in": "INR",
-    "gb": "GBP",
-    "us": "USD",
-    "ca": "CAD",
-    "au": "AUD",
-    "sg": "SGD",
-    "de": "EUR",
-    "fr": "EUR",
-    "nl": "EUR",
-}
 
 
 def parse_hiring_text(text: str) -> dict[str, Any]:
@@ -77,13 +69,13 @@ def parse_hiring_text(text: str) -> dict[str, Any]:
         role_part = role_part[len(seniority) :].strip()
 
     country = infer_country_code(location)
-    if currency is None and location:
-        currency = _CURRENCY_BY_COUNTRY.get(country)
+    if currency is None and country:
+        currency = currency_for_country(country)
 
     return {
         "job_role": role_part or None,
         "location": location,
-        "country": country if location else None,
+        "country": country,
         "work_mode": work_mode,
         "seniority": seniority,
         "employment_type": employment_type,
@@ -113,8 +105,11 @@ def normalize_hiring_request(raw: dict[str, Any] | str) -> dict[str, Any]:
 
     job_role = str(raw.get("job_role") or raw.get("role") or "").strip() or None
     location = str(raw.get("location") or "").strip() or None
-    explicit_country = str(raw.get("country") or "").strip() or None
-    country = infer_country_code(location, explicit_country) if (location or explicit_country) else None
+    explicit_country_raw = str(raw.get("country") or "").strip() or None
+    explicit_country = (
+        normalize_explicit_country(explicit_country_raw) if explicit_country_raw else None
+    )
+    country = explicit_country if explicit_country else (infer_country_code(location) if location else None)
 
     work_mode_raw = str(raw.get("work_mode") or "").strip().lower() or None
     if work_mode_raw == "on-site":
@@ -125,7 +120,7 @@ def normalize_hiring_request(raw: dict[str, Any] | str) -> dict[str, Any]:
     industry = str(raw.get("industry") or "").strip() or None
     currency = str(raw.get("currency") or "").strip().upper() or None
     if currency is None and country:
-        currency = _CURRENCY_BY_COUNTRY.get(country)
+        currency = currency_for_country(country)
     notes = str(raw.get("notes") or "").strip() or None
 
     raw_days = raw.get("days_back", 30)
