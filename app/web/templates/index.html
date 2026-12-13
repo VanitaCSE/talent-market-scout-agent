@@ -445,8 +445,38 @@
         <strong>Top Skills:</strong> ${escapeHtml((b.recommendation_summary.top_skills || []).join(', ') || 'None')}</p>
       ` : '';
 
+      const ex = data.exclusions_summary || {};
+      const m = b.metadata || {};
+      const targetVal = m.target_eligible_postings ?? data.target_eligible_postings ?? 'N/A';
+      const rawCount = m.total_retrieved_postings ?? data.retrieved_count ?? 0;
+      const dedupCount = m.deduplicated_postings_count ?? data.deduplicated_count ?? 0;
+      const eligCount = m.unique_eligible_postings ?? (data.eligible_counts ? data.eligible_counts.demand : 0);
+      const attemptsUsed = m.search_attempts ?? data.search_attempt ?? 1;
+      const httpUsed = m.http_requests_count ?? data.adzuna_http_requests_count ?? 0;
+      const pagesUsed = m.pages_retrieved ?? data.pages_retrieved ?? 0;
+      const targetReached = m.target_reached ?? data.target_reached;
+      const partialFlag = Boolean(m.is_partial_retrieval ?? data.is_partial_retrieval);
+      const stopReason = m.retrieval_stop_reason || data.retrieval_stop_reason || '';
+      const exclDup = m.duplicate_excluded_count ?? ex.duplicate ?? 0;
+      const exclIrrel = m.irrelevant_excluded_count ?? ex.irrelevant ?? 0;
+      const exclStale = m.stale_excluded_count ?? ex.stale ?? 0;
+      const exclRisk = m.high_risk_excluded_count ?? ex.high_risk_or_review ?? 0;
+
       document.getElementById('briefBody').innerHTML = `
         <p>${escapeHtml(b.executive_summary.summary || b.executive_summary.request_overview)}</p>
+        ${partialFlag ? `<div class="banner" style="background:#fef3c7;border:1px solid #f59e0b;color:#78350f;"><strong>Partial Retrieval Notice:</strong> Retained ${eligCount} / ${escapeHtml(String(targetVal))} target eligible posting(s)${stopReason ? ` (${escapeHtml(stopReason)})` : ''}.</div>` : ''}
+        <div class="table-wrap" style="margin:0.65rem 0;">
+          <table>
+            <tr><th>Metric</th><th>Value</th><th>Metric</th><th>Value</th></tr>
+            <tr><td>Target Eligible Postings</td><td>${escapeHtml(String(targetVal))}</td><td>Target Reached</td><td>${targetReached === null || targetReached === undefined ? 'N/A' : (targetReached ? 'Yes' : 'No')}</td></tr>
+            <tr><td>Raw Retrieved Postings</td><td>${rawCount}</td><td>Partial Retrieval</td><td>${partialFlag ? 'Yes' : 'No'}</td></tr>
+            <tr><td>Unique After Deduplication</td><td>${dedupCount}</td><td>Search Attempts Used</td><td>${attemptsUsed}</td></tr>
+            <tr><td>Eligible After Quality</td><td>${eligCount}</td><td>HTTP Requests / Pages</td><td>${httpUsed} / ${pagesUsed}</td></tr>
+            <tr><td>Exclusions (Dup / Irrel / Stale / Risk)</td><td colspan="3">${exclDup} / ${exclIrrel} / ${exclStale} / ${exclRisk}</td></tr>
+            ${stopReason ? `<tr><td>Retrieval Stop Reason</td><td colspan="3">${escapeHtml(stopReason)}</td></tr>` : ''}
+          </table>
+        </div>
+        ${m.retrieval_coverage_note ? `<p style="font-size:0.88rem;color:var(--muted);"><strong>Retrieval Coverage:</strong> ${escapeHtml(m.retrieval_coverage_note)}</p>` : ''}
         <p><strong>Hiring Outlook:</strong> <span class="badge">${escapeHtml(outlook.rating)}</span> — ${escapeHtml(outlook.explanation)}</p>
         <p><strong>Confidence:</strong> <span class="badge">${escapeHtml(conf.level)} (${conf.score}/100)</span> — ${escapeHtml(conf.rationale)}</p>
         ${recsSummary}

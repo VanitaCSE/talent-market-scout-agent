@@ -684,6 +684,12 @@ class TalentMarketBriefGenerator:
         configured_result_cap: int | None = None,
         retrieval_outcome: str | None = None,
         retrieval_diagnostic: str | None = None,
+        search_attempts: int | None = None,
+        http_requests_count: int = 0,
+        pages_retrieved: int = 0,
+        target_eligible_postings: int | None = None,
+        target_reached: bool | None = None,
+        retrieval_stop_reason: str = "",
     ) -> TalentMarketBrief:
         """Transform deterministic analytics into a validated TalentMarketBrief."""
         req = dict(normalized_request or {})
@@ -853,21 +859,53 @@ class TalentMarketBriefGenerator:
         )
         recommendations = _build_recommendations(analytics, confidence.level)
         insights = _build_confidence_tagged_insights(analytics, confidence.level)
+        resolved_attempts = (
+            search_attempts if search_attempts is not None else (max(0, int(retries)) + 1)
+        )
+        resolved_target_reached = (
+            target_reached
+            if target_reached is not None
+            else (
+                counts.eligible_for_demand >= target_eligible_postings
+                if target_eligible_postings is not None
+                else None
+            )
+        )
+        resolved_partial = bool(
+            resolved_target_reached is False
+            or (
+                target_eligible_postings is not None
+                and counts.eligible_for_demand < target_eligible_postings
+            )
+            or retrieval_outcome in {"provider_error", "http_request_budget_exhausted", "raw_posting_cap_reached"}
+        )
+        resolved_dedup_count = (
+            deduplicated_count
+            if deduplicated_count is not None
+            else counts.unique_non_duplicate
+        )
         structured_run_notes = RunNotesSection(
             original_request=original_request if original_request is not None else req,
             clarifying_questions=list(clarifying_questions or []),
             user_answers=list(user_answers or []),
             search_assumptions=list(search_assumptions or []),
             raw_posting_count=counts.total_retrieved,
-            deduplicated_count=(
-                deduplicated_count
-                if deduplicated_count is not None
-                else counts.unique_non_duplicate
-            ),
+            deduplicated_count=resolved_dedup_count,
             relevant_retained_count=counts.eligible_for_demand,
+            duplicate_excluded_count=counts.duplicate_excluded,
+            stale_excluded_count=counts.stale_excluded,
+            high_risk_excluded_count=counts.high_risk_or_review_excluded,
             irrelevant_excluded_count=counts.irrelevant_excluded,
+            exclusion_reasons_breakdown=dict(counts.exclusion_reasons_breakdown),
             total_api_matches=total_api_matches,
             configured_result_cap=configured_result_cap,
+            search_attempts=resolved_attempts,
+            http_requests_count=http_requests_count,
+            pages_retrieved=pages_retrieved,
+            target_eligible_postings=target_eligible_postings,
+            target_reached=resolved_target_reached,
+            is_partial_retrieval=resolved_partial,
+            retrieval_stop_reason=retrieval_stop_reason,
             retrieval_coverage_note=retrieval_coverage_note,
             retries=max(0, int(retries)),
             limitations=[*sample_limits, *source_limits],
@@ -938,10 +976,23 @@ class TalentMarketBriefGenerator:
                 is_synthetic_data=is_synthetic_data,
                 total_api_matches=total_api_matches,
                 total_retrieved_postings=counts.total_retrieved,
+                deduplicated_postings_count=resolved_dedup_count,
                 unique_eligible_postings=counts.eligible_for_demand,
                 relevant_retained_postings=counts.eligible_for_demand,
                 configured_result_cap=configured_result_cap,
+                search_attempts=resolved_attempts,
+                http_requests_count=http_requests_count,
+                pages_retrieved=pages_retrieved,
+                target_eligible_postings=target_eligible_postings,
+                target_reached=resolved_target_reached,
+                is_partial_retrieval=resolved_partial,
+                retrieval_stop_reason=retrieval_stop_reason,
                 retrieval_coverage_note=retrieval_coverage_note,
+                duplicate_excluded_count=counts.duplicate_excluded,
+                stale_excluded_count=counts.stale_excluded,
+                high_risk_excluded_count=counts.high_risk_or_review_excluded,
+                irrelevant_excluded_count=counts.irrelevant_excluded,
+                exclusion_reasons_breakdown=dict(counts.exclusion_reasons_breakdown),
                 analytics_reference_time=analytics.metadata.reference_now,
                 narrative_mode=narrative_mode,
                 narrative_fallback_reason=fallback_reason,

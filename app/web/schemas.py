@@ -24,7 +24,7 @@ class CreateRunRequest(BaseModel):
     work_mode: Literal["onsite", "hybrid", "remote"] | None = None
     currency: str | None = Field(default=None, max_length=10)
     days_back: int = Field(default=30, ge=1, le=365)
-    max_results: int = Field(default=10, ge=1, le=50)
+    max_results: int = Field(default=25, ge=1, le=50)
     mode: Literal["offline", "live"] = "offline"
     provider_mode: Literal["auto", "direct_provider", "llm_tool_calling"] = "auto"
     use_llm_narrative: bool = False
@@ -85,8 +85,15 @@ class RunStateResponse(BaseModel):
     normalized_request: dict[str, Any] = Field(default_factory=dict)
     search_attempt: int = 0
     adzuna_http_requests_count: int = 0
+    pages_retrieved: int = 0
     retrieved_count: int = 0
+    deduplicated_count: int = 0
     eligible_counts: dict[str, int] = Field(default_factory=dict)
+    target_eligible_postings: int | None = None
+    target_reached: bool | None = None
+    is_partial_retrieval: bool = False
+    retrieval_stop_reason: str = ""
+    exclusions_summary: dict[str, int] = Field(default_factory=dict)
     talent_market_brief: dict[str, Any] | None = None
     has_json_report: bool = False
     has_markdown_report: bool = False

@@ -59,10 +59,26 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
             f"| Data Source | `{_escape_md(meta.data_source)}` |",
             f"| Provider Total Matches | {meta.total_api_matches if meta.total_api_matches is not None else 'Unavailable (not supplied by provider)'} |",
             f"| Retrieved Postings | {meta.total_retrieved_postings} |",
+            f"| Unique Postings After Deduplication | {meta.deduplicated_postings_count or brief.run_notes.deduplicated_count} |",
             f"| Unique Eligible (Relevant) Postings | {meta.unique_eligible_postings} |",
             *(
                 [f"| Configured Retrieval Cap | {meta.configured_result_cap} |"]
                 if meta.configured_result_cap is not None
+                else []
+            ),
+            f"| Search Attempts / HTTP Requests / Pages | {meta.search_attempts} / {meta.http_requests_count} / {meta.pages_retrieved} |",
+            *(
+                [
+                    f"| Eligible Target ({meta.target_eligible_postings}) Reached | {meta.target_reached} |"
+                ]
+                if meta.target_eligible_postings is not None
+                else []
+            ),
+            f"| Partial Retrieval | {'Yes' if meta.is_partial_retrieval else 'No'} |",
+            f"| Excluded Postings (Dup / Irrel / Stale / Risk) | {meta.duplicate_excluded_count} / {meta.irrelevant_excluded_count} / {meta.stale_excluded_count} / {meta.high_risk_excluded_count} |",
+            *(
+                [f"| Retrieval Stop Reason | {_escape_md(meta.retrieval_stop_reason)} |"]
+                if meta.retrieval_stop_reason
                 else []
             ),
             f"| Analytics Reference Time (UTC) | `{meta.analytics_reference_time.isoformat()}` |",
@@ -342,7 +358,17 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
             f"- **Raw Retrieved Postings:** {rn.raw_posting_count}",
             f"- **Deduplicated Postings:** {rn.deduplicated_count}",
             f"- **Relevant Retained Postings:** {rn.relevant_retained_count if rn.relevant_retained_count is not None else meta.unique_eligible_postings}",
+            f"- **Duplicate Excluded Postings:** {rn.duplicate_excluded_count}",
             f"- **Irrelevant Excluded Postings:** {rn.irrelevant_excluded_count}",
+            f"- **Stale Excluded Postings:** {rn.stale_excluded_count}",
+            f"- **High-Risk/Review Excluded Postings:** {rn.high_risk_excluded_count}",
+            *(
+                [
+                    f"- **Exclusion Reasons Breakdown:** {', '.join(f'{k}: {v}' for k, v in rn.exclusion_reasons_breakdown.items())}"
+                ]
+                if rn.exclusion_reasons_breakdown
+                else []
+            ),
             *(
                 [f"- **Configured Retrieval Cap:** {rn.configured_result_cap}"]
                 if rn.configured_result_cap is not None
@@ -353,7 +379,23 @@ def render_brief_markdown(brief: TalentMarketBrief) -> str:
                 if rn.retrieval_coverage_note
                 else []
             ),
+            f"- **Search Attempts:** {rn.search_attempts}",
             f"- **Search Broadening Retries:** {rn.retries}",
+            f"- **Outbound HTTP Requests:** {rn.http_requests_count}",
+            f"- **Pages Retrieved:** {rn.pages_retrieved}",
+            *(
+                [
+                    f"- **Target ({rn.target_eligible_postings}) Reached:** {rn.target_reached}"
+                ]
+                if rn.target_eligible_postings is not None
+                else []
+            ),
+            f"- **Partial Retrieval:** {rn.is_partial_retrieval}",
+            *(
+                [f"- **Retrieval Stop Reason:** {rn.retrieval_stop_reason}"]
+                if rn.retrieval_stop_reason
+                else []
+            ),
             f"- **Clarifying Questions Asked:** {len(rn.clarifying_questions)}",
             f"- **Clarification Answer Rounds:** {len(rn.user_answers)}",
         ]

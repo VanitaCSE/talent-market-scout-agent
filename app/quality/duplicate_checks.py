@@ -84,11 +84,12 @@ def posting_identifier(posting: JobPosting, index: int) -> str:
     return f"{posting.source}:{posting.source_job_id}#{index}"
 
 
-def _canonical_priority_key(index: int, posting: JobPosting) -> tuple[int, int, int, int]:
-    """Choose the richest posting (breaking ties by earliest seen) as canonical."""
+def _canonical_priority_key(index: int, posting: JobPosting) -> tuple[int, int, int, int, int]:
+    """Choose the richest posting (preferring disclosed salary, description depth, valid URL, date, earliest seen)."""
     return (
         1 if posting.salary_is_disclosed else 0,
         len(posting.description or ""),
+        1 if posting.job_url is not None else 0,
         1 if posting.posted_at is not None else 0,
         -index,
     )
@@ -132,11 +133,13 @@ def detect_duplicates(postings: list[JobPosting]) -> DuplicateDetectionResult:
     composite_buckets: dict[tuple[str, str, str], list[int]] = {}
 
     for idx, posting in enumerate(postings):
-        prov_key = (posting.source.lower(), posting.source_job_id.strip())
-        if prov_key in provider_id_index:
-            union(provider_id_index[prov_key], idx, "Exact provider + source_job_id match")
-        else:
-            provider_id_index[prov_key] = idx
+        raw_prov_id = posting.source_job_id.strip()
+        if raw_prov_id and not raw_prov_id.startswith("missing-id-"):
+            prov_key = (posting.source.lower(), raw_prov_id)
+            if prov_key in provider_id_index:
+                union(provider_id_index[prov_key], idx, "Exact provider + source_job_id match")
+            else:
+                provider_id_index[prov_key] = idx
 
         canon_url = canonicalize_url(
             str(posting.job_url) if posting.job_url is not None else posting.raw_job_url

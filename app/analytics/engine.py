@@ -18,6 +18,7 @@ from app.analytics.models import (
 )
 from app.analytics.salary import build_salary_analysis
 from app.analytics.skills import DEFAULT_SKILL_CATALOG, SKILL_EXTRACTION_LIMITATIONS, SkillRule
+from app.config.settings import get_settings
 from app.quality.models import JobQualityAssessment
 from app.quality.trust_assessor import JobTrustAssessor
 from app.schemas.job import JobPosting
@@ -28,14 +29,15 @@ class MarketAnalyticsEngine:
 
     def __init__(
         self,
-        chunk_size: int = 100,
+        chunk_size: int | None = None,
         stale_days: int = 45,
         exclude_stale_from_analysis: bool = True,
         skill_catalog: tuple[SkillRule, ...] = DEFAULT_SKILL_CATALOG,
     ) -> None:
-        if chunk_size < 1:
+        resolved_chunk_size = chunk_size if chunk_size is not None else get_settings().analysis_batch_size
+        if resolved_chunk_size < 1:
             raise ValueError("chunk_size must be >= 1.")
-        self.chunk_size = chunk_size
+        self.chunk_size = resolved_chunk_size
         self.stale_days = stale_days
         self.exclude_stale_from_analysis = exclude_stale_from_analysis
         self.skill_catalog = skill_catalog
@@ -73,15 +75,20 @@ class MarketAnalyticsEngine:
             merged = ChunkAccumulator(chunks_processed=0)
         else:
             chunk_results: list[ChunkAccumulator] = []
-            for start in range(0, len(pairs), self.chunk_size):
+            for batch_idx, start in enumerate(range(0, len(pairs), self.chunk_size), start=1):
                 chunk = pairs[start : start + self.chunk_size]
-                chunk_results.append(
-                    process_chunk(
-                        chunk,
-                        reference_now=now,
-                        skill_catalog=self.skill_catalog,
+                try:
+                    chunk_results.append(
+                        process_chunk(
+                            chunk,
+                            reference_now=now,
+                            skill_catalog=self.skill_catalog,
+                        )
                     )
-                )
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Analytics batch {batch_idx} (items {start + 1}-{start + len(chunk)}) failed: {exc}"
+                    ) from exc
             merged = merge_accumulators(chunk_results)
 
         return self._finalize_result(

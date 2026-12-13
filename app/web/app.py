@@ -86,6 +86,46 @@ def _to_run_response(
         if result.retrieved_count == 0 or result.eligible_counts.get("demand", 0) == 0:
             warnings_list.append(diag)
 
+    brief_dict = result.talent_market_brief if isinstance(result.talent_market_brief, dict) else {}
+    brief_meta = brief_dict.get("metadata") if isinstance(brief_dict.get("metadata"), dict) else {}
+    q_summary = dict(result.quality_report_summary or {})
+    exclusions_summary = {
+        "duplicate": int(
+            brief_meta.get("duplicate_excluded_count")
+            if brief_meta.get("duplicate_excluded_count") is not None
+            else q_summary.get("duplicate_count") or 0
+        ),
+        "irrelevant": int(
+            brief_meta.get("irrelevant_excluded_count")
+            if brief_meta.get("irrelevant_excluded_count") is not None
+            else q_summary.get("irrelevant_count") or 0
+        ),
+        "stale": int(
+            brief_meta.get("stale_excluded_count")
+            if brief_meta.get("stale_excluded_count") is not None
+            else q_summary.get("stale_count") or 0
+        ),
+        "high_risk_or_review": int(
+            brief_meta.get("high_risk_excluded_count")
+            if brief_meta.get("high_risk_excluded_count") is not None
+            else q_summary.get("high_risk_or_review_count") or 0
+        ),
+    }
+    target_eligible = brief_meta.get("target_eligible_postings")
+    if target_eligible is None:
+        target_eligible = result.checkpoint_metadata.get("target_eligible_postings")
+    target_reached = brief_meta.get("target_reached")
+    if target_reached is None:
+        target_reached = result.checkpoint_metadata.get("target_reached")
+    is_partial = bool(brief_meta.get("is_partial_retrieval", False))
+    if not brief_meta and target_reached is False:
+        is_partial = True
+    stop_reason = str(
+        brief_meta.get("retrieval_stop_reason")
+        or result.checkpoint_metadata.get("retrieval_stop_reason")
+        or ""
+    )
+
     return RunStateResponse(
         thread_id=result.thread_id,
         status=status,
@@ -103,8 +143,15 @@ def _to_run_response(
         adzuna_http_requests_count=int(
             result.checkpoint_metadata.get("adzuna_http_requests_count") or 0
         ),
+        pages_retrieved=int(result.checkpoint_metadata.get("pages_retrieved") or 0),
         retrieved_count=result.retrieved_count,
+        deduplicated_count=result.deduplicated_count,
         eligible_counts=result.eligible_counts,
+        target_eligible_postings=int(target_eligible) if target_eligible is not None else None,
+        target_reached=bool(target_reached) if target_reached is not None else None,
+        is_partial_retrieval=is_partial,
+        retrieval_stop_reason=stop_reason,
+        exclusions_summary=exclusions_summary,
         talent_market_brief=result.talent_market_brief,
         has_json_report=bool(result.report_json),
         has_markdown_report=bool(result.report_markdown),
@@ -162,17 +209,20 @@ def create_app(
         if injected_provider is not None:
             active_provider = injected_provider
         elif mode == "live":
-            budget: OutboundHttpRequestBudget | None = None
-            if active_settings.live_enforce_single_http_request:
-                if thread_id:
-                    budget = run_budgets.setdefault(
-                        thread_id, OutboundHttpRequestBudget(max_requests=1)
-                    )
-                else:
-                    budget = OutboundHttpRequestBudget(max_requests=1)
+            budget_cap = (
+                1
+                if active_settings.live_enforce_single_http_request
+                else active_settings.max_http_requests
+            )
+            if thread_id:
+                budget = run_budgets.setdefault(
+                    thread_id, OutboundHttpRequestBudget(max_requests=budget_cap)
+                )
+            else:
+                budget = OutboundHttpRequestBudget(max_requests=budget_cap)
             active_provider = AdzunaJobProvider(
                 settings=active_settings,
-                max_outbound_http_requests=1 if active_settings.live_enforce_single_http_request else None,
+                max_outbound_http_requests=budget_cap,
                 request_budget=budget,
             )
         else:
@@ -265,11 +315,21 @@ def create_app(
                 )
 
         capped_results = (
-            min(payload.max_results, active_settings.public_live_max_results)
+            min(
+                payload.max_results,
+                active_settings.public_live_max_results,
+                active_settings.max_raw_postings,
+            )
             if mode == "live"
             else payload.max_results
         )
-        min_target = min(3, capped_results) if (mode == "live" and capped_results <= 5) else min(5, capped_results)
+        single_http_guard = mode == "live" and active_settings.live_enforce_single_http_request
+        if mode == "offline":
+            min_target = min(5, capped_results)
+        elif active_settings.public_live_max_results <= 5:
+            min_target = min(3, capped_results)
+        else:
+            min_target = min(active_settings.target_posting_count, active_settings.max_raw_postings)
         request_dict: dict[str, Any] = {
             "job_role": payload.job_role,
             "location": payload.location,
@@ -282,8 +342,19 @@ def create_app(
             "notes": payload.notes,
         }
         thread_id = f"web-{uuid4().hex[:12]}"
-        single_http_guard = mode == "live" and active_settings.live_enforce_single_http_request
-        effective_max_retries = 0 if single_http_guard else active_settings.max_search_retries
+        effective_budget = (
+            1
+            if single_http_guard
+            else active_settings.max_http_requests
+        )
+        effective_max_retries = (
+            0
+            if single_http_guard
+            else min(
+                active_settings.max_search_retries,
+                max(0, active_settings.max_search_attempts - 1),
+            )
+        )
         try:
             runner = _build_runner(
                 mode=mode,
@@ -301,6 +372,10 @@ def create_app(
                     "fetch_mode": resolved_fetch_mode,
                     "use_llm_narrative": payload.use_llm_narrative,
                     "single_http_request_guard": single_http_guard,
+                    "max_raw_postings": active_settings.max_raw_postings,
+                    "max_http_requests": effective_budget,
+                    "max_search_attempts": active_settings.max_search_attempts,
+                    "target_eligible_postings": min_target,
                 },
             )
             return _to_run_response(result, mode=mode)

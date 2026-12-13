@@ -3,16 +3,19 @@
 from datetime import datetime, timezone
 from typing import Any
 
+from app.config.settings import get_settings
 from app.graph.state import ScoutState, SufficiencyStatus
 from app.nodes.search_planning import get_safe_title_variants
 
 
 def assess_sufficiency(state: ScoutState) -> dict[str, Any]:
     """Decide whether retrieved eligible postings meet target or require bounded broadening."""
+    settings = get_settings()
     eligible_count = len(state.get("eligible_postings_demand") or [])
-    target = int(state.get("min_postings_target") or 10)
+    raw_count = len(state.get("retrieved_postings") or [])
+    target = int(state.get("min_postings_target") or settings.target_posting_count)
     search_attempt = int(state.get("search_attempt") or 1)
-    max_retries = int(state.get("max_retries") if state.get("max_retries") is not None else 2)
+    max_retries = int(state.get("max_retries") if state.get("max_retries") is not None else settings.max_search_retries)
     retries_used = max(0, search_attempt - 1)
 
     existing_notes = list(state.get("run_notes") or [])
@@ -20,9 +23,18 @@ def assess_sufficiency(state: ScoutState) -> dict[str, Any]:
     meta["updated_at"] = datetime.now(timezone.utc).isoformat()
     meta["last_node"] = "assess_sufficiency"
 
+    max_raw = int(meta.get("max_raw_postings") or settings.max_raw_postings)
+    max_attempts = int(meta.get("max_search_attempts") or settings.max_search_attempts)
+    max_http = int(meta.get("max_http_requests") or settings.max_http_requests)
+    http_used = int(meta.get("adzuna_http_requests_count") or 0)
+
     if eligible_count >= target:
         status: SufficiencyStatus = "sufficient"
         workflow_status = "completed"
+        stop_reason = (
+            f"Target of {target} unique relevant eligible postings reached "
+            f"({eligible_count} >= {target})."
+        )
         note = (
             f"Sufficiency met on attempt {search_attempt}: {eligible_count} eligible posting(s) "
             f"(target >= {target})."
@@ -30,13 +42,40 @@ def assess_sufficiency(state: ScoutState) -> dict[str, Any]:
     elif meta.get("single_http_request_guard"):
         status = "retry_limit_reached"
         workflow_status = "completed_with_insufficient_data"
+        stop_reason = (
+            f"Single-HTTP-request guard stopped retrieval after 1 request "
+            f"({eligible_count}/{target} eligible)."
+        )
         note = (
             f"Single-HTTP-request guard active after attempt {search_attempt} "
             f"({eligible_count} < {target}); stopping without broadening or retrying."
         )
-    elif retries_used < max_retries:
+    elif (http_used >= max_http and http_used > 0) or meta.get("retrieval_outcome") == "http_request_budget_exhausted":
+        status = "retry_limit_reached"
+        workflow_status = "completed_with_insufficient_data"
+        stop_reason = (
+            f"HTTP request budget exhausted ({http_used}/{max_http} requests used; "
+            f"{eligible_count}/{target} eligible)."
+        )
+        note = (
+            f"Stopping after attempt {search_attempt}: HTTP request budget reached "
+            f"({http_used}/{max_http}; {eligible_count} < {target})."
+        )
+    elif raw_count >= max_raw:
+        status = "retry_limit_reached"
+        workflow_status = "completed_with_insufficient_data"
+        stop_reason = (
+            f"Maximum raw posting cap reached ({raw_count}/{max_raw} raw; "
+            f"{eligible_count}/{target} eligible)."
+        )
+        note = (
+            f"Stopping after attempt {search_attempt}: maximum raw posting cap reached "
+            f"({raw_count}/{max_raw}; {eligible_count} < {target})."
+        )
+    elif retries_used < max_retries and search_attempt < max_attempts:
         status = "broaden"
         workflow_status = "broadening_needed"
+        stop_reason = ""
         note = (
             f"Insufficient postings on attempt {search_attempt} ({eligible_count} < {target}); "
             f"triggering retry {retries_used + 1} of {max_retries}."
@@ -44,10 +83,26 @@ def assess_sufficiency(state: ScoutState) -> dict[str, Any]:
     else:
         status = "retry_limit_reached"
         workflow_status = "completed_with_insufficient_data"
+        outcome = str(meta.get("retrieval_outcome") or "")
+        if outcome == "provider_error" and eligible_count == 0:
+            cause = "provider error"
+        elif outcome == "provider_zero_results" and eligible_count == 0:
+            cause = "provider returned 0 matching results"
+        else:
+            cause = f"maximum search retries ({max_retries}) / attempts ({search_attempt}) reached"
+        stop_reason = (
+            f"Stopped after {search_attempt} attempt(s): {cause} "
+            f"({eligible_count}/{target} eligible)."
+        )
         note = (
             f"Insufficient postings after {search_attempt} attempt(s) ({eligible_count} < {target}); "
-            f"maximum retries ({max_retries}) reached. Proceeding with available evidence and caveat."
+            f"{cause}. Proceeding with available evidence and caveat."
         )
+
+    meta["target_eligible_postings"] = target
+    meta["target_reached"] = eligible_count >= target
+    if stop_reason:
+        meta["retrieval_stop_reason"] = stop_reason
 
     return {
         "sufficiency_status": status,

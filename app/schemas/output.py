@@ -37,10 +37,23 @@ class ReportMetadata(BaseModel):
     is_synthetic_data: bool = False
     total_api_matches: int | None = None
     total_retrieved_postings: int = 0
+    deduplicated_postings_count: int = 0
     unique_eligible_postings: int = 0
     relevant_retained_postings: int | None = None
     configured_result_cap: int | None = None
+    search_attempts: int = 1
+    http_requests_count: int = 0
+    pages_retrieved: int = 0
+    target_eligible_postings: int | None = None
+    target_reached: bool | None = None
+    is_partial_retrieval: bool = False
+    retrieval_stop_reason: str = ""
     retrieval_coverage_note: str = ""
+    duplicate_excluded_count: int = 0
+    stale_excluded_count: int = 0
+    high_risk_excluded_count: int = 0
+    irrelevant_excluded_count: int = 0
+    exclusion_reasons_breakdown: dict[str, int] = Field(default_factory=dict)
     analytics_reference_time: datetime
     narrative_mode: NarrativeMode = "deterministic_template"
     narrative_fallback_reason: str | None = None
@@ -236,9 +249,20 @@ class RunNotesSection(BaseModel):
     raw_posting_count: int = 0
     deduplicated_count: int = 0
     relevant_retained_count: int | None = None
+    duplicate_excluded_count: int = 0
+    stale_excluded_count: int = 0
+    high_risk_excluded_count: int = 0
     irrelevant_excluded_count: int = 0
+    exclusion_reasons_breakdown: dict[str, int] = Field(default_factory=dict)
     total_api_matches: int | None = None
     configured_result_cap: int | None = None
+    search_attempts: int = 1
+    http_requests_count: int = 0
+    pages_retrieved: int = 0
+    target_eligible_postings: int | None = None
+    target_reached: bool | None = None
+    is_partial_retrieval: bool = False
+    retrieval_stop_reason: str = ""
     retrieval_coverage_note: str = ""
     retries: int = 0
     limitations: list[str] = Field(default_factory=list)

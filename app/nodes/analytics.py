@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.analytics.engine import MarketAnalyticsEngine
+from app.config.settings import get_settings
 from app.graph.state import ScoutState
 from app.quality.models import JobQualityAssessment
 from app.schemas.job import JobPosting
@@ -24,7 +25,8 @@ def analyse_market(state: ScoutState) -> dict[str, Any]:
     normalized = dict(state.get("normalized_request") or {})
     expected_currency = normalized.get("currency")
 
-    engine = MarketAnalyticsEngine(chunk_size=100)
+    batch_size = get_settings().analysis_batch_size
+    engine = MarketAnalyticsEngine(chunk_size=batch_size)
     report = engine.analyze(
         postings=postings,
         assessments=assessments,

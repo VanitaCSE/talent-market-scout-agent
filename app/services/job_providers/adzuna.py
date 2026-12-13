@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
+import hashlib
 import logging
 import re
 import threading
@@ -189,8 +190,12 @@ class AdzunaJobProvider(JobProvider):
         self._client = client
         self._sleep = sleep_fn
         effective_cap = max_outbound_http_requests
-        if effective_cap is None and self._settings.live_enforce_single_http_request:
-            effective_cap = 1
+        if effective_cap is None:
+            effective_cap = (
+                1
+                if self._settings.live_enforce_single_http_request
+                else self._settings.max_http_requests
+            )
         self._budget = request_budget or OutboundHttpRequestBudget(max_requests=effective_cap)
 
     @property
@@ -219,9 +224,12 @@ class AdzunaJobProvider(JobProvider):
         app_id, app_key = self._require_credentials()
         country = (query.country or self._settings.adzuna_country).lower()
         results_per_page = min(query.results_per_page, self._settings.adzuna_results_per_page)
+        if query.max_raw_postings is not None:
+            results_per_page = min(results_per_page, query.max_raw_postings)
         max_pages = min(query.max_pages, self._settings.adzuna_max_pages)
 
         postings: list[JobPosting] = []
+        seen_ids: set[str] = set()
         warnings: list[str] = []
         total_results: int | None = None
         pages_fetched = 0
@@ -232,15 +240,48 @@ class AdzunaJobProvider(JobProvider):
 
             start_page = query.page
             for page in range(start_page, start_page + max_pages):
-                payload = await self._fetch_page(
-                    http_client=http_client,
-                    country=country,
-                    page=page,
-                    query=query,
-                    results_per_page=results_per_page,
-                    app_id=app_id,
-                    app_key=app_key,
-                )
+                if query.max_raw_postings is not None and len(postings) >= query.max_raw_postings:
+                    break
+                if (
+                    page > start_page
+                    and not self._settings.live_enforce_single_http_request
+                    and self._budget.max_requests is not None
+                    and self._budget.max_requests > 1
+                    and self._budget.count >= self._budget.max_requests
+                ):
+                    warnings.append(
+                        f"Stopped pagination at page {page} because HTTP request budget "
+                        f"({self._budget.max_requests}) was reached."
+                    )
+                    break
+
+                try:
+                    payload = await self._fetch_page(
+                        http_client=http_client,
+                        country=country,
+                        page=page,
+                        query=query,
+                        results_per_page=results_per_page,
+                        app_id=app_id,
+                        app_key=app_key,
+                    )
+                except (
+                    JobProviderRequestLimitError,
+                    JobProviderRateLimitError,
+                    JobProviderTransientError,
+                ) as exc:
+                    if (
+                        page > start_page
+                        and postings
+                        and not self._settings.live_enforce_single_http_request
+                        and self._budget.max_requests != 1
+                    ):
+                        warnings.append(
+                            f"Stopped pagination at page {page} while preserving {len(postings)} "
+                            f"posting(s) from prior page(s): {exc}"
+                        )
+                        break
+                    raise
                 pages_fetched += 1
 
                 raw_count = payload.get("count")
@@ -271,8 +312,15 @@ class AdzunaJobProvider(JobProvider):
                         warnings=warnings,
                     )
                     if normalized is not None:
+                        if normalized.source_job_id in seen_ids:
+                            continue
+                        seen_ids.add(normalized.source_job_id)
                         postings.append(normalized)
+                        if query.max_raw_postings is not None and len(postings) >= query.max_raw_postings:
+                            break
 
+                if query.max_raw_postings is not None and len(postings) >= query.max_raw_postings:
+                    break
                 if len(raw_results) < results_per_page:
                     break
                 if total_results is not None and raw_items_seen >= total_results:
@@ -434,9 +482,44 @@ class AdzunaJobProvider(JobProvider):
 
         job_id = item.get("id")
         title = item.get("title")
-        if job_id is None or not str(job_id).strip() or not str(title or "").strip():
-            warnings.append("Skipped Adzuna item missing required id or title.")
+        if not str(title or "").strip():
+            warnings.append("Skipped Adzuna item missing required title.")
             return None
+
+        raw_id_str = str(job_id).strip() if job_id is not None else ""
+        if not raw_id_str:
+            redirect = str(item.get("redirect_url") or "").strip()
+            comp_raw = item.get("company")
+            comp_str = (
+                str(comp_raw.get("display_name") or "").strip()
+                if isinstance(comp_raw, dict)
+                else ""
+            )
+            loc_raw = item.get("location")
+            loc_str = (
+                str(loc_raw.get("display_name") or "").strip()
+                if isinstance(loc_raw, dict)
+                else ""
+            )
+            desc_str = str(item.get("description") or "").strip()
+            if not (redirect or comp_str or len(desc_str) >= 20):
+                warnings.append("Skipped Adzuna item missing id and identifying evidence.")
+                return None
+            identity_basis = "|".join(
+                [
+                    country,
+                    str(title).strip().lower(),
+                    comp_str.lower(),
+                    loc_str.lower(),
+                    redirect.lower(),
+                    desc_str[:200].lower(),
+                ]
+            )
+            digest = hashlib.sha256(identity_basis.encode("utf-8")).hexdigest()[:16]
+            raw_id_str = f"missing-id-{digest}"
+            warnings.append(
+                f"Adzuna item '{str(title).strip()}' omitted id; assigned fallback identity {raw_id_str}."
+            )
 
         company_obj = item.get("company")
         company_name = (
@@ -485,7 +568,7 @@ class AdzunaJobProvider(JobProvider):
 
         candidate: dict[str, Any] = {
             "source": self.provider_name,
-            "source_job_id": str(job_id).strip(),
+            "source_job_id": raw_id_str,
             "title": str(title).strip(),
             "company": company_name,
             "description": item.get("description"),

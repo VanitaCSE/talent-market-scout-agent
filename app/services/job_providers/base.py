@@ -47,6 +47,9 @@ class JobSearchQuery(BaseModel):
     page: int = Field(default=1, ge=1, le=20, description="1-based starting page number.")
     results_per_page: int = Field(default=50, ge=1, le=50)
     max_pages: int = Field(default=5, ge=1, le=20)
+    max_raw_postings: int | None = Field(
+        default=None, ge=1, le=250, description="Optional cumulative raw posting cap for this search."
+    )
     full_time_only: bool = Field(default=False)
     permanent_only: bool = Field(default=False)
 

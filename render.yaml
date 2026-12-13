@@ -20,7 +20,17 @@ services:
       - key: APP_ALLOW_LIVE
         value: "false"
       - key: PUBLIC_LIVE_MAX_RESULTS
-        value: "10"
+        value: "25"
+      - key: TARGET_POSTING_COUNT
+        value: "25"
+      - key: MAX_RAW_POSTINGS
+        value: "50"
+      - key: MAX_SEARCH_ATTEMPTS
+        value: "3"
+      - key: MAX_HTTP_REQUESTS
+        value: "5"
+      - key: ANALYSIS_BATCH_SIZE
+        value: "200"
       - key: LIVE_RATE_LIMIT_MAX_REQUESTS
         value: "10"
       - key: LIVE_RATE_LIMIT_WINDOW_SECONDS

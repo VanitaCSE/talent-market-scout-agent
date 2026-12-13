@@ -67,10 +67,16 @@ class SearchJobsInput(BaseModel):
         description="1-based page index for pagination (1-5).",
     )
     results_per_page: int = Field(
-        default=20,
+        default=25,
         ge=1,
         le=50,
         description="Maximum postings to fetch per page (1-50).",
+    )
+    max_pages: int = Field(
+        default=1,
+        ge=1,
+        le=5,
+        description="Maximum consecutive pages to fetch in this tool invocation (1-5).",
     )
 
     @field_validator("job_role", mode="before")
@@ -126,6 +132,7 @@ class SearchJobsToolOutput(BaseModel):
     query: dict[str, Any]
     total_results: int | None = None
     returned_count: int = 0
+    pages_fetched: int = 0
     postings: list[dict[str, Any]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     message: str
@@ -150,7 +157,7 @@ def _build_provider_query(args: SearchJobsInput) -> JobSearchQuery:
         days_back=args.days_back,
         page=args.page,
         results_per_page=args.results_per_page,
-        max_pages=1,
+        max_pages=args.max_pages,
         full_time_only=(args.employment_type == "full_time"),
         permanent_only=(args.employment_type == "permanent"),
     )
@@ -172,7 +179,8 @@ def build_search_jobs_tool(provider: JobProvider | None = None) -> BaseTool:
         seniority: str | None = None,
         days_back: int = 30,
         page: int = 1,
-        results_per_page: int = 20,
+        results_per_page: int = 25,
+        max_pages: int = 1,
     ) -> dict[str, Any]:
         """Search authorized job-data providers for real job postings matching a hiring request.
 
@@ -189,6 +197,7 @@ def build_search_jobs_tool(provider: JobProvider | None = None) -> BaseTool:
             days_back=days_back,
             page=page,
             results_per_page=results_per_page,
+            max_pages=max_pages,
         )
         provider_query = _build_provider_query(validated)
 
@@ -202,6 +211,7 @@ def build_search_jobs_tool(provider: JobProvider | None = None) -> BaseTool:
                 query=provider_query.model_dump(),
                 total_results=None,
                 returned_count=0,
+                pages_fetched=0,
                 postings=[],
                 warnings=[safe_error],
                 message=f"Job search failed via '{active_provider.provider_name}': {safe_error}",
@@ -215,6 +225,7 @@ def build_search_jobs_tool(provider: JobProvider | None = None) -> BaseTool:
                 query=provider_query.model_dump(),
                 total_results=result.total_results,
                 returned_count=0,
+                pages_fetched=result.pages_fetched,
                 postings=[],
                 warnings=result.warnings,
                 message=(
@@ -228,6 +239,7 @@ def build_search_jobs_tool(provider: JobProvider | None = None) -> BaseTool:
             query=provider_query.model_dump(),
             total_results=result.total_results,
             returned_count=len(serialized_postings),
+            pages_fetched=result.pages_fetched,
             postings=serialized_postings,
             warnings=result.warnings,
             message=(

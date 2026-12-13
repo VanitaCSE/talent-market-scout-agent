@@ -7,6 +7,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
+from app.config.settings import get_settings
 from app.graph.builder import build_scout_graph
 from app.graph.checkpointer import create_memory_checkpointer
 from app.services.job_providers.base import JobProvider
@@ -78,19 +79,34 @@ class TalentMarketScoutRunner:
         self,
         request: dict[str, Any] | str,
         thread_id: str | None = None,
-        min_postings_target: int = 10,
-        max_retries: int = 2,
+        min_postings_target: int | None = None,
+        max_retries: int | None = None,
         initial_metadata: dict[str, Any] | None = None,
     ) -> ScoutRunResult:
         """Start a new hiring request run under a stable thread_id."""
+        settings = get_settings()
         active_thread_id = thread_id or str(uuid4())
         config = {"configurable": {"thread_id": active_thread_id}}
+        resolved_target = (
+            min_postings_target
+            if min_postings_target is not None
+            else settings.target_posting_count
+        )
+        resolved_retries = (
+            max_retries
+            if max_retries is not None
+            else min(settings.max_search_retries, max(0, settings.max_search_attempts - 1))
+        )
         meta = dict(initial_metadata or {})
         meta["thread_id"] = active_thread_id
+        meta.setdefault("target_eligible_postings", resolved_target)
+        meta.setdefault("max_raw_postings", settings.max_raw_postings)
+        meta.setdefault("max_http_requests", settings.max_http_requests)
+        meta.setdefault("max_search_attempts", settings.max_search_attempts)
         initial_state = {
             "original_request": request,
-            "min_postings_target": min_postings_target,
-            "max_retries": max_retries,
+            "min_postings_target": resolved_target,
+            "max_retries": resolved_retries,
             "checkpoint_metadata": meta,
         }
         raw_result = self._graph.invoke(initial_state, config=config)

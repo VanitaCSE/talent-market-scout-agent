@@ -68,11 +68,17 @@ class Settings(BaseSettings):
         default="adzuna", alias="JOBS_API_PROVIDER"
     )
     default_currency: str = Field(default="INR", alias="DEFAULT_CURRENCY")
-    target_posting_count: int = Field(default=30, ge=1, alias="TARGET_POSTING_COUNT")
+    target_posting_count: int = Field(default=25, ge=1, alias="TARGET_POSTING_COUNT")
     min_sufficient_postings: int = Field(
-        default=10, ge=1, alias="MIN_SUFFICIENT_POSTINGS"
+        default=25, ge=1, alias="MIN_SUFFICIENT_POSTINGS"
     )
+    max_raw_postings: int = Field(default=50, ge=1, le=250, alias="MAX_RAW_POSTINGS")
     max_search_retries: int = Field(default=2, ge=0, le=5, alias="MAX_SEARCH_RETRIES")
+    max_search_attempts: int = Field(default=3, ge=1, le=6, alias="MAX_SEARCH_ATTEMPTS")
+    max_http_requests: int = Field(default=5, ge=1, le=25, alias="MAX_HTTP_REQUESTS")
+    analysis_batch_size: int = Field(
+        default=200, ge=1, le=1000, alias="ANALYSIS_BATCH_SIZE"
+    )
 
     # Deployment persistence & public API safety controls
     database_url: SecretStr | None = Field(default=None, alias="DATABASE_URL")
@@ -84,7 +90,7 @@ class Settings(BaseSettings):
         default=False, alias="LIVE_ENFORCE_SINGLE_HTTP_REQUEST"
     )
     public_live_max_results: int = Field(
-        default=10, ge=1, le=50, alias="PUBLIC_LIVE_MAX_RESULTS"
+        default=25, ge=1, le=50, alias="PUBLIC_LIVE_MAX_RESULTS"
     )
     live_rate_limit_max_requests: int = Field(
         default=10, ge=1, le=1000, alias="LIVE_RATE_LIMIT_MAX_REQUESTS"

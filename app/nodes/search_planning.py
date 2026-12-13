@@ -62,7 +62,8 @@ def build_search_plan(normalized_request: dict[str, Any]) -> SearchPlan:
     if not country:
         raise ValueError("Cannot build SearchPlan without a determined 2-letter country code.")
     days_back = int(normalized_request.get("days_back") or 30)
-    max_results = min(50, max(1, int(normalized_request.get("max_results") or 50)))
+    max_results = min(50, max(1, int(normalized_request.get("max_results") or 25)))
+    max_pages = min(5, max(1, int(normalized_request.get("max_pages") or 2)))
     employment_type = normalized_request.get("employment_type")
 
     keywords = [full_query_role]
@@ -116,7 +117,7 @@ def build_search_plan(normalized_request: dict[str, Any]) -> SearchPlan:
         employment_type=employment_type,
         days_back=days_back,
         max_results=max_results,
-        max_pages=2,
+        max_pages=max_pages,
         keywords=keywords,
         broadening_strategy=broadening_strategy,
         search_assumptions=assumptions,

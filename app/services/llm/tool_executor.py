@@ -34,6 +34,7 @@ class ToolCallExecutionResult(BaseModel):
     tool_calls_executed: list[dict[str, Any]] = Field(default_factory=list)
     postings: list[dict[str, Any]] = Field(default_factory=list)
     total_results_reported: int | None = None
+    pages_fetched: int = 0
     retrieval_outcome: Literal["ok", "provider_zero_results", "provider_error", "no_tool_call"] = "ok"
     empty_result_notes: list[str] = Field(default_factory=list)
     last_query: dict[str, Any] | None = None
@@ -67,6 +68,9 @@ class JobSearchToolExecutor:
         user_prompt: str,
         search_context: dict[str, Any] | None = None,
         force_first_tool_call: bool = False,
+        max_postings: int | None = None,
+        max_results_per_page: int | None = None,
+        max_pages_limit: int | None = None,
     ) -> ToolCallExecutionResult:
         """Execute a bounded tool-calling conversation for a hiring-market search."""
         try:
@@ -102,6 +106,7 @@ class JobSearchToolExecutor:
 
         collected_postings: list[dict[str, Any]] = []
         total_reported: int | None = None
+        pages_fetched_total = 0
         empty_result_notes: list[str] = []
         last_query: dict[str, Any] | None = None
         executed_calls: list[dict[str, Any]] = []
@@ -121,6 +126,7 @@ class JobSearchToolExecutor:
                     tool_calls_executed=executed_calls,
                     postings=collected_postings,
                     total_results_reported=total_reported,
+                    pages_fetched=pages_fetched_total,
                     retrieval_outcome="provider_error",
                     empty_result_notes=empty_result_notes,
                     last_query=last_query,
@@ -153,6 +159,7 @@ class JobSearchToolExecutor:
                     tool_calls_executed=executed_calls,
                     postings=collected_postings,
                     total_results_reported=total_reported,
+                    pages_fetched=pages_fetched_total,
                     retrieval_outcome=outcome,
                     empty_result_notes=empty_result_notes,
                     last_query=last_query,
@@ -197,8 +204,27 @@ class JobSearchToolExecutor:
                     continue
 
                 selected_tool = self._tool_map[call_name]
+                effective_args = dict(raw_args)
+                if call_name == "search_jobs":
+                    if max_results_per_page is not None:
+                        requested_rpp = effective_args.get("results_per_page")
+                        if isinstance(requested_rpp, int) and not isinstance(requested_rpp, bool):
+                            effective_args["results_per_page"] = max(1, min(requested_rpp, max_results_per_page))
+                        else:
+                            effective_args["results_per_page"] = max(1, max_results_per_page)
+                    if max_pages_limit is not None:
+                        requested_pages = effective_args.get("max_pages")
+                        if isinstance(requested_pages, int) and not isinstance(requested_pages, bool):
+                            effective_args["max_pages"] = max(1, min(requested_pages, max_pages_limit))
+                        else:
+                            effective_args["max_pages"] = max(1, max_pages_limit)
+                    if max_postings is not None:
+                        remaining_here = max(1, max_postings - len(collected_postings))
+                        cur_rpp = effective_args.get("results_per_page")
+                        if isinstance(cur_rpp, int) and cur_rpp > remaining_here:
+                            effective_args["results_per_page"] = remaining_here
                 try:
-                    tool_output = selected_tool.invoke(raw_args)
+                    tool_output = selected_tool.invoke(effective_args)
                 except (ValidationError, ValueError, TypeError) as exc:
                     safe_err = redact_sensitive_text(str(exc))
                     err_msg = f"Tool argument validation failed for '{call_name}': {safe_err}"
@@ -228,9 +254,17 @@ class JobSearchToolExecutor:
                     query_obj = tool_output.get("query")
                     if isinstance(query_obj, dict):
                         last_query = query_obj
+                    raw_pages = tool_output.get("pages_fetched")
+                    if isinstance(raw_pages, int) and not isinstance(raw_pages, bool) and raw_pages >= 0:
+                        pages_fetched_total += raw_pages
+                    elif tool_status in {"ok", "empty"}:
+                        pages_fetched_total += 1
                     postings = tool_output.get("postings")
                     if isinstance(postings, list):
-                        collected_postings.extend(postings)
+                        for p in postings:
+                            if max_postings is not None and len(collected_postings) >= max_postings:
+                                break
+                            collected_postings.append(p)
                     raw_total = tool_output.get("total_results")
                     if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
                         total_reported = (
@@ -276,6 +310,7 @@ class JobSearchToolExecutor:
             tool_calls_executed=executed_calls,
             postings=collected_postings,
             total_results_reported=total_reported,
+            pages_fetched=pages_fetched_total,
             retrieval_outcome=(
                 "ok"
                 if collected_postings

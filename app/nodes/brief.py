@@ -93,6 +93,12 @@ def make_generate_brief_node(
                 configured_result_cap=meta.get("configured_result_cap") or plan_dict.get("max_results"),
                 retrieval_outcome=meta.get("retrieval_outcome"),
                 retrieval_diagnostic=meta.get("retrieval_diagnostic"),
+                search_attempts=int(state.get("search_attempt") or 1),
+                http_requests_count=int(meta.get("adzuna_http_requests_count") or 0),
+                pages_retrieved=int(meta.get("pages_retrieved") or 0),
+                target_eligible_postings=meta.get("target_eligible_postings") or state.get("min_postings_target"),
+                target_reached=meta.get("target_reached"),
+                retrieval_stop_reason=str(meta.get("retrieval_stop_reason") or ""),
             )
             report_json = render_brief_json(brief)
             report_markdown = render_brief_markdown(brief)
