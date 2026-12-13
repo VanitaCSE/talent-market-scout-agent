@@ -288,26 +288,27 @@ def create_app(
                     status_code=503,
                     detail="Live Adzuna credentials are not configured on the server.",
                 )
-            if injected_provider is None and injected_chat_model is None and not active_settings.has_llm_credentials():
-                raise HTTPException(
-                    status_code=503,
-                    detail="Live LLM (Groq) credentials are not configured on the server.",
-                )
             if payload.provider_mode == "auto":
-                resolved_fetch_mode = (
-                    "direct_provider"
-                    if (injected_provider is not None and injected_chat_model is None)
-                    else "llm_tool_calling"
-                )
+                if "fetch_execution_mode" in active_settings.model_fields_set:
+                    resolved_fetch_mode = active_settings.fetch_execution_mode
+                else:
+                    resolved_fetch_mode = (
+                        "direct_provider"
+                        if (injected_provider is not None and injected_chat_model is None)
+                        else "llm_tool_calling"
+                    )
             else:
                 resolved_fetch_mode = payload.provider_mode
 
-            if resolved_fetch_mode == "llm_tool_calling" and injected_chat_model is None:
-                if not active_settings.has_llm_credentials():
-                    raise HTTPException(
-                        status_code=503,
-                        detail="Configured LLM credentials are missing for llm_tool_calling mode.",
-                    )
+            if (
+                resolved_fetch_mode == "llm_tool_calling"
+                and injected_chat_model is None
+                and not active_settings.has_llm_credentials()
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Live LLM (Groq) credentials are missing for llm_tool_calling mode.",
+                )
             if not rate_limiter.allow("live_global"):
                 raise HTTPException(
                     status_code=429,
@@ -321,15 +322,21 @@ def create_app(
                 active_settings.max_raw_postings,
             )
             if mode == "live"
-            else payload.max_results
+            else min(payload.max_results, active_settings.max_raw_postings)
         )
         single_http_guard = mode == "live" and active_settings.live_enforce_single_http_request
+        server_target = min(active_settings.target_posting_count, active_settings.max_raw_postings)
+        target_adjusted_for_client = False
         if mode == "offline":
             min_target = min(5, capped_results)
         elif active_settings.public_live_max_results <= 5:
             min_target = min(3, capped_results)
+        elif payload.max_results < server_target:
+            # Explicit lower client cap lowers this run's target cleanly so cap & target agree.
+            min_target = capped_results
+            target_adjusted_for_client = True
         else:
-            min_target = min(active_settings.target_posting_count, active_settings.max_raw_postings)
+            min_target = server_target
         request_dict: dict[str, Any] = {
             "job_role": payload.job_role,
             "location": payload.location,
@@ -376,6 +383,17 @@ def create_app(
                     "max_http_requests": effective_budget,
                     "max_search_attempts": active_settings.max_search_attempts,
                     "target_eligible_postings": min_target,
+                    "client_requested_max_results": payload.max_results,
+                    **(
+                        {
+                            "target_scope_note": (
+                                f"Target adjusted from {server_target} to {min_target} to match "
+                                f"explicit client cap (max_results={payload.max_results})."
+                            )
+                        }
+                        if target_adjusted_for_client
+                        else {}
+                    ),
                 },
             )
             return _to_run_response(result, mode=mode)

@@ -2,7 +2,10 @@
 
 A human-in-the-loop **LangGraph + LangChain** AI agent that transforms a hiring request into an evidence-backed talent market brief using real job postings.
 
-> **Status:** Complete & Deployed on Render — Live Web App at [talent-market-scout-agent-8hcy.onrender.com](https://talent-market-scout-agent-8hcy.onrender.com/). Includes the **FastAPI Web Interface** (`app/web/app.py`), **LangGraph HITL Workflow** (`interrupt()` / `Command(resume=...)`), **Groq Tool Calling** (`@tool("search_jobs")` -> `AdzunaJobProvider`), **Single-HTTP-Request Production Guard** (`LIVE_ENFORCE_SINGLE_HTTP_REQUEST`), **Post-Fetch Role & Location Relevance Filtering** (`app/quality/relevance_checks.py`), **Retrieval Coverage & Calibrated Confidence** (`app/briefing/`), **Country/Currency Handling & Responsive Mobile UI**, and reproducible **`samples/`** deliverables.
+> **Project & Deployment Status:**
+> - **GitHub (`main`):** Updated with 25-posting retrieval capacity, shared HTTP budget, cross-page/variant deduplication, `ANALYSIS_BATCH_SIZE=200` chunked analytics, and UI/JSON/Markdown diagnostics.
+> - **Render Deployment ([talent-market-scout-agent-8hcy.onrender.com](https://talent-market-scout-agent-8hcy.onrender.com/)):** Last known deployed release is commit `1d95202` (prior 5-posting guarded build). **Redeployment of the latest `main` changes to Render is pending.**
+> - Includes the **FastAPI Web Interface** (`app/web/app.py`), **LangGraph HITL Workflow** (`interrupt()` / `Command(resume=...)`), **Groq Tool Calling** (`@tool("search_jobs")` -> `AdzunaJobProvider`), **HTTP Request Budget & Optional Single-Request Guard** (`MAX_HTTP_REQUESTS` / `LIVE_ENFORCE_SINGLE_HTTP_REQUEST`), **Post-Fetch Role & Location Relevance Filtering** (`app/quality/relevance_checks.py`), **Retrieval Coverage & Calibrated Confidence** (`app/briefing/`), **Country/Currency Handling & Responsive Mobile UI**, and reproducible **`samples/`** deliverables.
 
 ## Implemented Capabilities
 

@@ -500,14 +500,13 @@ def test_req3_and_req4_web_json_markdown_consistency(
     provider = _ScenarioProvider()
     app = create_app(settings=settings, injected_provider=provider, injected_chat_model=_OneShotModel())
     with TestClient(app) as client:
-        # Also pass max_results=5 from UI to prove Req 3.8 (UI cannot lower server target below 25)
         res = client.post(
             "/api/runs",
             json={
                 "job_role": "Data Analyst",
                 "location": "Bengaluru",
                 "country": "in",
-                "max_results": 5,
+                "max_results": 25,
                 "mode": "live",
                 "provider_mode": "llm_tool_calling",
             },
@@ -666,3 +665,147 @@ def test_req5_batch_failure_surfaces_safely_without_silent_discard() -> None:
     with patch("app.analytics.engine.process_chunk", side_effect=[ChunkAccumulator(chunks_processed=1), ValueError("corrupt chunk")]):
         with pytest.raises(RuntimeError, match="Analytics batch 2"):
             engine.analyze(postings)
+
+
+# ---------------------------------------------------------------------------
+# PRE-DEPLOYMENT CONTRACT TESTS: FETCH_EXECUTION_MODE & max_results=5/25/50
+# ---------------------------------------------------------------------------
+
+
+def test_web_execution_mode_honors_fetch_execution_mode_and_provider_mode_contract(
+    tmp_path: Path,
+) -> None:
+    """Verify FETCH_EXECUTION_MODE and provider_mode='auto' contract across live and offline runs."""
+
+    class _Provider(JobProvider):
+        @property
+        def provider_name(self) -> str:
+            return "adzuna"
+
+        async def search(self, query: JobSearchQuery) -> JobSearchResult:
+            return JobSearchResult(
+                provider="adzuna",
+                query=query,
+                total_results=5,
+                pages_fetched=1,
+                postings=[_posting(i) for i in range(1, 6)],
+            )
+
+    class _ToolModel:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def bind_tools(self, _tools: Any, **_kw: Any) -> "_ToolModel":
+            return self
+
+        def invoke(self, _msgs: Any) -> AIMessage:
+            self.calls += 1
+            if self.calls % 2 == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "id": f"m_{self.calls}",
+                            "name": "search_jobs",
+                            "args": {"job_role": "Data Analyst", "location": "Bengaluru", "country": "in"},
+                        }
+                    ],
+                )
+            return AIMessage(content="Done.")
+
+    # 1. Explicit FETCH_EXECUTION_MODE='direct_provider' honors direct_provider under provider_mode='auto' (even without Groq key)
+    s_direct = _settings(tmp_path, GROQ_API_KEY=None, FETCH_EXECUTION_MODE="direct_provider")
+    app_direct = create_app(settings=s_direct, injected_provider=_Provider(), injected_chat_model=_ToolModel())
+    with TestClient(app_direct) as c_direct:
+        r1 = c_direct.post(
+            "/api/runs",
+            json={"job_role": "Data Analyst", "location": "Bengaluru", "country": "in", "mode": "live", "provider_mode": "auto"},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["provider_mode"] == "direct_provider"
+
+    # 2. Explicit FETCH_EXECUTION_MODE='llm_tool_calling' (Blueprint default) selects llm_tool_calling under 'auto' for live, direct_provider for offline
+    s_llm = _settings(tmp_path, FETCH_EXECUTION_MODE="llm_tool_calling")
+    app_llm = create_app(settings=s_llm, injected_provider=_Provider(), injected_chat_model=_ToolModel())
+    with TestClient(app_llm) as c_llm:
+        r_live = c_llm.post(
+            "/api/runs",
+            json={"job_role": "Data Analyst", "location": "Bengaluru", "country": "in", "mode": "live", "provider_mode": "auto"},
+        )
+        assert r_live.status_code == 200
+        assert r_live.json()["provider_mode"] == "llm_tool_calling"
+
+        r_off = c_llm.post(
+            "/api/runs",
+            json={"job_role": "Data Analyst", "location": "Bengaluru", "country": "in", "mode": "offline", "provider_mode": "auto"},
+        )
+        assert r_off.status_code == 200
+        assert r_off.json()["provider_mode"] == "direct_provider"
+
+
+@pytest.mark.parametrize(
+    ("client_max_results", "server_public_cap", "expected_cap", "expected_target"),
+    [
+        (5, 25, 5, 5),
+        (25, 25, 25, 25),
+        (50, 25, 25, 25),
+        (50, 50, 50, 25),
+    ],
+)
+def test_web_max_results_5_25_50_and_public_server_cap_contract(
+    tmp_path: Path,
+    client_max_results: int,
+    server_public_cap: int,
+    expected_cap: int,
+    expected_target: int,
+) -> None:
+    """Client max_results=5 lowers target cleanly to 5; max_results=50 never bypasses server cap or inflates target 25."""
+    settings = _settings(tmp_path, PUBLIC_LIVE_MAX_RESULTS=server_public_cap, FETCH_EXECUTION_MODE="direct_provider")
+    observed_rpp: list[int] = []
+
+    class _CapProvider(JobProvider):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        @property
+        def provider_name(self) -> str:
+            return "adzuna"
+
+        async def search(self, query: JobSearchQuery) -> JobSearchResult:
+            self.calls += 1
+            observed_rpp.append(query.results_per_page)
+            count = min(query.results_per_page, 25)
+            items = [_posting(i) for i in range(1, count + 1)] if self.calls == 1 else []
+            return JobSearchResult(
+                provider="adzuna",
+                query=query,
+                total_results=100,
+                pages_fetched=1 if items else 0,
+                postings=items,
+            )
+
+    app = create_app(settings=settings, injected_provider=_CapProvider())
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/runs",
+            json={
+                "job_role": "Data Analyst",
+                "location": "Bengaluru",
+                "country": "in",
+                "max_results": client_max_results,
+                "mode": "live",
+                "provider_mode": "direct_provider",
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        meta = body["talent_market_brief"]["metadata"]
+        assert body["target_eligible_postings"] == expected_target
+        assert meta["target_eligible_postings"] == expected_target
+        assert meta["configured_result_cap"] == expected_cap
+        assert observed_rpp[0] <= expected_cap
+        if client_max_results == 5:
+            # 5 postings must never receive MODERATE or HIGH confidence or falsely claim 25-posting coverage
+            assert body["talent_market_brief"]["data_quality_and_confidence"]["confidence"]["level"] == "LOW"
+            assert meta["unique_eligible_postings"] == 5
+            assert meta["target_reached"] is True

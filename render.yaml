@@ -16,7 +16,7 @@ services:
       - key: GROQ_BASE_URL
         value: https://api.groq.com/openai/v1
       - key: FETCH_EXECUTION_MODE
-        value: direct_provider
+        value: llm_tool_calling
       - key: APP_ALLOW_LIVE
         value: "false"
       - key: PUBLIC_LIVE_MAX_RESULTS
